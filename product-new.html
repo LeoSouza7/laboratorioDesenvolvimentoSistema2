@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Cadastro de Produto | KLOP</title>
+  <meta name="description" content="KLOP — Cadastre um novo produto no estoque da Mercearia São José." />
+
+  <!-- Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FlyonUI (precompiled component CSS via CDN) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flyonui@2/flyonui.min.css" />
+
+  <!-- Tailwind CSS v4 (browser build, no compilation step required) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+
+  <style>
+    /* Map FlyonUI theme tokens to the KLOP official palette */
+    html[data-theme="light"] {
+      --color-primary: #00ABE4;
+      /* Dark text on the primary color keeps WCAG AA contrast (6.7:1) */
+      --color-primary-content: #0F172A;
+      --color-base-100: #FFFFFF;
+      --color-base-200: #E9F1FA;
+      --color-base-content: #0F172A;
+    }
+
+    body {
+      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Respect users who prefer reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="min-h-screen bg-[#E9F1FA] text-[#0F172A] antialiased">
+
+  <!-- Skip link: first Tab stop for keyboard users -->
+  <a href="#main-content"
+     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#0F172A] focus:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+    Pular para o conteúdo principal
+  </a>
+
+  <!-- ===================================================== -->
+  <!-- DESKTOP SIDEBAR (>= 1024px)                           -->
+  <!-- ===================================================== -->
+  <aside id="app-sidebar"
+         class="hidden lg:flex fixed inset-y-0 left-0 z-40 w-[240px] flex-col border-r border-slate-200 bg-white"
+         aria-label="Menu lateral">
+    <div class="px-6 pt-8 pb-6">
+      <a href="dashboard.html"
+         class="inline-block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
+         aria-label="KLOP — ir para o Dashboard">
+        <span class="block text-4xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
+      </a>
+      <p class="mt-1 text-sm text-[#64748B]">Mercearia São José</p>
+    </div>
+
+    <nav class="flex-1 px-4" aria-label="Navegação principal">
+      <ul class="flex flex-col gap-1">
+        <li>
+          <a href="dashboard.html"
+             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+            <!-- Icon: layout dashboard -->
+            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
+            Dashboard
+          </a>
+        </li>
+        <li>
+          <a href="products.html" aria-current="page"
+             class="relative flex min-h-11 items-center gap-3 rounded-lg bg-[#E0F4FC] px-3 py-2.5 font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] before:absolute before:-left-4 before:top-1 before:bottom-1 before:w-1 before:rounded-r before:bg-[#00ABE4]">
+            <!-- Icon: package -->
+            <svg class="size-5 shrink-0 text-[#0F172A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
+            Estoque
+          </a>
+        </li>
+        <li>
+          <a href="settings.html"
+             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+            <!-- Icon: building store -->
+            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
+            Gestão da Loja
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="border-t border-slate-200 p-4">
+      <button type="button" data-logout
+              class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
+        <!-- Icon: logout -->
+        <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
+        Sair
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================== -->
+  <!-- MOBILE / TABLET TOP BAR (< 1024px)                    -->
+  <!-- ===================================================== -->
+  <header id="mobile-topbar"
+          class="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
+    <a href="dashboard.html"
+       class="flex min-h-11 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
+       aria-label="KLOP, Mercearia São José — ir para o Dashboard">
+      <span class="text-2xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
+      <span class="h-5 w-px bg-slate-300" aria-hidden="true"></span>
+      <span class="text-sm font-medium text-[#64748B]" aria-hidden="true">Mercearia São José</span>
+    </a>
+  </header>
+
+  <!-- ===================================================== -->
+  <!-- MAIN CONTENT                                          -->
+  <!-- ===================================================== -->
+  <main id="main-content" tabindex="-1"
+        class="outline-none lg:ml-[240px] px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-10">
+    <div class="mx-auto max-w-[480px]">
+
+      <!-- Page header -->
+      <header class="mb-6 lg:mb-8">
+        <h1 class="text-2xl font-bold leading-tight tracking-tight text-[#0F172A]">Cadastro de Produto</h1>
+        <p class="mt-1 text-sm text-[#64748B]">Preencha os 3 campos obrigatórios para adicionar um produto ao estoque</p>
+      </header>
+
+      <!-- Centered form card -->
+      <section aria-labelledby="product-form-title"
+               class="card rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="card-body p-5 sm:p-6">
+          <h2 id="product-form-title" class="sr-only">Dados do novo produto</h2>
+
+          <!-- Error alert area, announced by screen readers -->
+          <div id="form-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-5"></div>
+
+          <form id="product-form" action="products.html" method="post" novalidate class="flex flex-col gap-5">
+
+            <!-- Field 1: Product name -->
+            <div>
+              <label for="product-name" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
+                Nome do Produto
+              </label>
+              <input id="product-name" name="name" type="text" required
+                     autocomplete="off"
+                     placeholder="Ex: Arroz Tipo 1 - 5kg"
+                     aria-describedby="product-name-help product-name-error"
+                     class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
+              <p id="product-name-help" class="mt-1.5 text-xs text-[#64748B]">
+                Não é permitido cadastrar dois produtos com o mesmo nome na loja.
+              </p>
+              <p id="product-name-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+            </div>
+
+            <!-- Field 2: Initial quantity -->
+            <div>
+              <label for="product-quantity" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
+                Quantidade Inicial
+              </label>
+              <input id="product-quantity" name="quantity" type="number" min="0" step="1"
+                     inputmode="numeric" required
+                     value="0" placeholder="10"
+                     aria-describedby="product-quantity-error"
+                     class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base tabular-nums text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
+              <p id="product-quantity-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+            </div>
+
+            <!-- Field 3: Category -->
+            <div>
+              <label for="product-category" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
+                Categoria
+              </label>
+              <div class="relative">
+                <select id="product-category" name="category" required
+                        aria-describedby="product-category-error"
+                        class="block min-h-11 h-12 w-full appearance-none rounded-lg border border-slate-300 bg-white pl-3.5 pr-10 text-base text-[#0F172A] transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626] cursor-pointer">
+                  <option value="Mercearia">Mercearia</option>
+                  <option value="Bebidas">Bebidas</option>
+                  <option value="Limpeza">Limpeza</option>
+                  <option value="Higiene">Higiene</option>
+                  <option value="Hortifruti">Hortifruti</option>
+                </select>
+                <!-- Icon: chevron down -->
+                <svg class="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-[#64748B]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6-6"/></svg>
+              </div>
+              <p id="product-category-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+            </div>
+
+            <!-- Action buttons -->
+            <div class="mt-2 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <a href="products.html"
+                 class="btn btn-outline min-h-11 h-auto rounded-lg border-slate-300 bg-white px-5 text-base font-medium text-[#0F172A] hover:border-slate-400 hover:bg-slate-50 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
+                Cancelar
+              </a>
+              <button type="submit" id="product-submit"
+                      class="btn btn-primary min-h-11 h-auto rounded-lg border-[#00ABE4] bg-[#00ABE4] px-5 text-base font-semibold text-[#0F172A] shadow-sm hover:border-[#0098CC] hover:bg-[#0098CC] disabled:cursor-wait disabled:border-[#00ABE4] disabled:bg-[#00ABE4] disabled:text-[#0F172A] disabled:opacity-80 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
+                <span id="product-submit-spinner" class="loading loading-spinner loading-sm hidden" aria-hidden="true"></span>
+                <span id="product-submit-plus" aria-hidden="true" class="text-lg leading-none">+</span>
+                <span id="product-submit-label">Salvar Produto</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Toast feedback region (top-right on desktop, above bottom bar on mobile) -->
+  <div id="toast-region"
+       aria-live="polite" aria-atomic="true"
+       class="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:items-end lg:top-6 lg:bottom-auto">
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- MOBILE / TABLET BOTTOM NAVIGATION (< 1024px)          -->
+  <!-- Placed after <main> so Tab order stays logical        -->
+  <!-- ===================================================== -->
+  <nav id="bottom-nav"
+       class="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_8px_rgba(15,23,42,0.06)]"
+       aria-label="Navegação principal">
+    <ul class="mx-auto grid max-w-lg grid-cols-4">
+      <li>
+        <a href="dashboard.html"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
+          </span>
+          Dashboard
+        </a>
+      </li>
+      <li>
+        <a href="products.html" aria-current="page"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full bg-[#E0F4FC]">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
+          </span>
+          Estoque
+        </a>
+      </li>
+      <li>
+        <a href="settings.html" aria-label="Loja — Gestão da Loja"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
+          </span>
+          Loja
+        </a>
+      </li>
+      <li>
+        <button type="button" data-logout
+                class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4] cursor-pointer">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
+          </span>
+          Sair
+        </button>
+      </li>
+    </ul>
+  </nav>
+
+  <!-- FlyonUI interactive components (loaded for future use; no build step) -->
+  <script src="https://cdn.jsdelivr.net/npm/flyonui@2/dist/index.js" defer></script>
+
+  <script>
+    // Logout: no back-end yet, so simply return to the login screen
+    document.querySelectorAll('[data-logout]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        window.location.href = 'login.html';
+      });
+    });
+
+    // Product creation prototype: client-side validation + simulated save (no back-end yet)
+    (function () {
+      var EXISTING_PRODUCTS = [
+        'Arroz Tipo 1 - 5kg',
+        'Feijão Carioca - 1kg',
+        'Café Moído - 500g',
+        'Azeite de Oliva - 500ml',
+        'Leite Integral - 1L',
+        'Açúcar Refinado - 1kg',
+        'Fermento Químico - 100g',
+        'Detergente Neutro - 500ml'
+      ];
+
+      var form = document.getElementById('product-form');
+      var nameInput = document.getElementById('product-name');
+      var quantityInput = document.getElementById('product-quantity');
+      var categorySelect = document.getElementById('product-category');
+      var submitButton = document.getElementById('product-submit');
+      var submitSpinner = document.getElementById('product-submit-spinner');
+      var submitPlus = document.getElementById('product-submit-plus');
+      var submitLabel = document.getElementById('product-submit-label');
+      var feedback = document.getElementById('form-feedback');
+      var toastRegion = document.getElementById('toast-region');
+
+      var SAVE_DELAY_MS = 800;
+      var REDIRECT_DELAY_MS = 1200;
+      var isSubmitting = false;
+
+      var ICON_ERROR = '<svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>';
+      var ICON_SUCCESS = '<svg class="size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>';
+
+      function normalizeName(text) {
+        return text
+          .trim()
+          .toLowerCase()
+          .replace(/[—–]/g, '-')
+          .replace(/\s+/g, ' ');
+      }
+
+      var existingNormalized = EXISTING_PRODUCTS.map(normalizeName);
+
+      function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      function showErrorAlert(messages) {
+        var body = messages.length === 1
+          ? '<p class="font-medium">' + escapeHtml(messages[0]) + '</p>'
+          : '<div><p class="font-semibold">Corrija os campos abaixo antes de salvar:</p>' +
+            '<ul class="mt-1 list-disc pl-4">' +
+            messages.map(function (msg) { return '<li>' + escapeHtml(msg) + '</li>'; }).join('') +
+            '</ul></div>';
+
+        feedback.innerHTML =
+          '<div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]">' +
+            ICON_ERROR + body +
+          '</div>';
+      }
+
+      function clearFeedback() {
+        feedback.innerHTML = '';
+      }
+
+      function showSuccessToast(productName) {
+        toastRegion.innerHTML =
+          '<div class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-[#166534] shadow-lg">' +
+            ICON_SUCCESS +
+            '<div class="min-w-0 flex-1">' +
+              '<p class="text-sm font-semibold">Produto cadastrado com sucesso!</p>' +
+              '<p class="truncate text-xs text-[#166534]/90">' + escapeHtml(productName) + ' — redirecionando para o estoque...</p>' +
+            '</div>' +
+          '</div>';
+      }
+
+      function setFieldError(input, errorId, message) {
+        var errorEl = document.getElementById(errorId);
+        if (message) {
+          input.setAttribute('aria-invalid', 'true');
+          errorEl.textContent = message;
+          errorEl.classList.remove('hidden');
+        } else {
+          input.removeAttribute('aria-invalid');
+          errorEl.textContent = '';
+          errorEl.classList.add('hidden');
+        }
+      }
+
+      // ---------- Validation ----------
+      function validateName() {
+        var raw = nameInput.value.trim();
+        if (!raw) return 'Informe o nome do produto.';
+        if (existingNormalized.indexOf(normalizeName(raw)) !== -1) {
+          return 'Já existe um produto com este nome na sua loja. Atualize a quantidade dele na lista de estoque.';
+        }
+        return '';
+      }
+
+      function validateQuantity() {
+        var raw = quantityInput.value.trim();
+        if (raw === '') return 'A quantidade inicial deve ser igual ou maior que zero.';
+        var num = Number(raw);
+        if (!Number.isFinite(num) || num < 0 || !Number.isInteger(num)) {
+          return 'A quantidade inicial deve ser igual ou maior que zero.';
+        }
+        return '';
+      }
+
+      function validateCategory() {
+        return categorySelect.value ? '' : 'Selecione uma categoria.';
+      }
+
+      // Clear field error as soon as the user fixes it
+      nameInput.addEventListener('input', function () {
+        if (nameInput.hasAttribute('aria-invalid') && !validateName()) {
+          setFieldError(nameInput, 'product-name-error', '');
+        }
+      });
+      quantityInput.addEventListener('input', function () {
+        if (quantityInput.hasAttribute('aria-invalid') && !validateQuantity()) {
+          setFieldError(quantityInput, 'product-quantity-error', '');
+        }
+      });
+      categorySelect.addEventListener('change', function () {
+        if (categorySelect.hasAttribute('aria-invalid') && !validateCategory()) {
+          setFieldError(categorySelect, 'product-category-error', '');
+        }
+      });
+
+      // ---------- Loading state ----------
+      function setLoading(isLoading) {
+        submitButton.disabled = isLoading;
+        submitButton.setAttribute('aria-busy', String(isLoading));
+        submitSpinner.classList.toggle('hidden', !isLoading);
+        submitPlus.classList.toggle('hidden', isLoading);
+        submitLabel.textContent = isLoading ? 'Salvando...' : 'Salvar Produto';
+      }
+
+      // ---------- Submit ----------
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (isSubmitting) return;
+
+        var nameError = validateName();
+        var quantityError = validateQuantity();
+        var categoryError = validateCategory();
+
+        setFieldError(nameInput, 'product-name-error', nameError);
+        setFieldError(quantityInput, 'product-quantity-error', quantityError);
+        setFieldError(categorySelect, 'product-category-error', categoryError);
+
+        var errors = [nameError, quantityError, categoryError].filter(Boolean);
+        if (errors.length) {
+          showErrorAlert(errors);
+          if (nameError) nameInput.focus();
+          else if (quantityError) quantityInput.focus();
+          else categorySelect.focus();
+          return;
+        }
+
+        // Simulated save
+        isSubmitting = true;
+        clearFeedback();
+        setLoading(true);
+
+        var savedName = nameInput.value.trim();
+
+        window.setTimeout(function () {
+          showSuccessToast(savedName);
+          window.setTimeout(function () {
+            window.location.href = 'products.html';
+          }, REDIRECT_DELAY_MS);
+        }, SAVE_DELAY_MS);
+      });
+    })();
+  </script>
+</body>
+</html>

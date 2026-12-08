@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Gestão da Loja | KLOP</title>
+  <meta name="description" content="KLOP — Gerencie categorias de produtos e os níveis de acesso da equipe." />
+
+  <!-- Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FlyonUI (precompiled component CSS via CDN) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flyonui@2/flyonui.min.css" />
+
+  <!-- Tailwind CSS v4 (browser build, no compilation step required) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+
+  <style>
+    /* Map FlyonUI theme tokens to the KLOP official palette */
+    html[data-theme="light"] {
+      --color-primary: #00ABE4;
+      /* Dark text on the primary color keeps WCAG AA contrast (6.7:1) */
+      --color-primary-content: #0F172A;
+      --color-base-100: #FFFFFF;
+      --color-base-200: #E9F1FA;
+      --color-base-content: #0F172A;
+    }
+
+    body {
+      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Respect users who prefer reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="min-h-screen bg-[#E9F1FA] text-[#0F172A] antialiased">
+
+  <!-- Skip link: first Tab stop for keyboard users -->
+  <a href="#main-content"
+     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#0F172A] focus:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+    Pular para o conteúdo principal
+  </a>
+
+  <!-- ===================================================== -->
+  <!-- DESKTOP SIDEBAR (>= 1024px)                           -->
+  <!-- ===================================================== -->
+  <aside id="app-sidebar"
+         class="hidden lg:flex fixed inset-y-0 left-0 z-40 w-[240px] flex-col border-r border-slate-200 bg-white"
+         aria-label="Menu lateral">
+    <div class="px-6 pt-8 pb-6">
+      <a href="dashboard.html"
+         class="inline-block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
+         aria-label="KLOP — ir para o Dashboard">
+        <span class="block text-4xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
+      </a>
+      <p class="mt-1 text-sm text-[#64748B]">Mercearia São José</p>
+    </div>
+
+    <nav class="flex-1 px-4" aria-label="Navegação principal">
+      <ul class="flex flex-col gap-1">
+        <li>
+          <a href="dashboard.html"
+             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+            <!-- Icon: layout dashboard -->
+            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
+            Dashboard
+          </a>
+        </li>
+        <li>
+          <a href="products.html"
+             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+            <!-- Icon: package -->
+            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
+            Estoque
+          </a>
+        </li>
+        <li>
+          <a href="settings.html" aria-current="page"
+             class="relative flex min-h-11 items-center gap-3 rounded-lg bg-[#E0F4FC] px-3 py-2.5 font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] before:absolute before:-left-4 before:top-1 before:bottom-1 before:w-1 before:rounded-r before:bg-[#00ABE4]">
+            <!-- Icon: building store -->
+            <svg class="size-5 shrink-0 text-[#0F172A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
+            Gestão da Loja
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="border-t border-slate-200 p-4">
+      <button type="button" data-logout
+              class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
+        <!-- Icon: logout -->
+        <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
+        Sair
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================== -->
+  <!-- MOBILE / TABLET TOP BAR (< 1024px)                    -->
+  <!-- ===================================================== -->
+  <header id="mobile-topbar"
+          class="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
+    <a href="dashboard.html"
+       class="flex min-h-11 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
+       aria-label="KLOP, Mercearia São José — ir para o Dashboard">
+      <span class="text-2xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
+      <span class="h-5 w-px bg-slate-300" aria-hidden="true"></span>
+      <span class="text-sm font-medium text-[#64748B]" aria-hidden="true">Mercearia São José</span>
+    </a>
+  </header>
+
+  <!-- ===================================================== -->
+  <!-- MAIN CONTENT                                          -->
+  <!-- ===================================================== -->
+  <main id="main-content" tabindex="-1"
+        class="outline-none lg:ml-[240px] px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-10">
+    <div class="mx-auto max-w-6xl">
+
+      <!-- Page header -->
+      <header class="mb-6 lg:mb-8">
+        <h1 class="text-2xl font-bold leading-tight tracking-tight text-[#0F172A]">Gestão da Loja</h1>
+        <p class="mt-1 text-sm text-[#64748B]">Gerencie categorias de produtos e os níveis de acesso da equipe</p>
+      </header>
+
+      <!-- Two-column layout on desktop, stacked on mobile/tablet -->
+      <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-5">
+
+        <!-- ================================================= -->
+        <!-- CARD 1 — CATEGORIES                               -->
+        <!-- ================================================= -->
+        <section aria-labelledby="categories-title"
+                 class="card rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div class="card-body p-5 sm:p-6">
+            <h2 id="categories-title" class="card-title mb-4 text-lg font-bold text-[#0F172A]">Categorias</h2>
+
+            <form id="category-form" novalidate class="flex flex-col gap-3">
+              <div>
+                <label for="category-name" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
+                  Nome da Categoria
+                </label>
+                <input id="category-name" name="category_name" type="text" required
+                       autocomplete="off"
+                       placeholder="Ex: Bebidas, Mercearia..."
+                       aria-describedby="category-name-error"
+                       class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
+                <p id="category-name-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+              </div>
+
+              <button type="submit"
+                      class="btn btn-primary min-h-11 h-auto w-full rounded-lg border-[#00ABE4] bg-[#00ABE4] px-5 text-base font-semibold text-[#0F172A] shadow-sm hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
+                <span aria-hidden="true" class="text-lg leading-none">+</span>
+                Adicionar Categoria
+              </button>
+            </form>
+
+            <!-- Category list -->
+            <ul id="category-list" class="mt-6 divide-y divide-slate-200">
+              <!-- Populated by script -->
+            </ul>
+
+            <p class="mt-4 border-t border-slate-100 pt-3 text-xs text-[#64748B]">
+              Categorias com produtos vinculados não podem ser excluídas.
+            </p>
+          </div>
+        </section>
+
+        <!-- ================================================= -->
+        <!-- CARD 2 — STORE TEAM (OWNER VIEW)                  -->
+        <!-- ================================================= -->
+        <section aria-labelledby="team-title"
+                 class="card rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div class="card-body p-5 sm:p-6">
+            <h2 id="team-title" class="card-title mb-4 text-lg font-bold text-[#0F172A]">Equipe da Loja</h2>
+
+            <!-- Inline form alert (e.g. duplicate email) -->
+            <div id="team-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-4"></div>
+
+            <form id="team-form" novalidate class="flex flex-col gap-4">
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <!-- Member name -->
+                <div>
+                  <label for="member-name" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
+                    Nome do Usuário
+                  </label>
+                  <input id="member-name" name="member_name" type="text" required
+                         autocomplete="name"
+                         placeholder="Ex: Maria Oliveira"
+                         aria-describedby="member-name-error"
+                         class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
+                  <p id="member-name-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+                </div>
+
+                <!-- Member email -->
+                <div>
+                  <label for="member-email" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
+                    E-mail
+                  </label>
+                  <input id="member-email" name="member_email" type="email" required
+                         autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false"
+                         placeholder="maria@email.com"
+                         aria-describedby="member-email-error"
+                         class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
+                  <p id="member-email-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+                </div>
+
+                <!-- Temporary password -->
+                <div>
+                  <label for="member-password" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
+                    Senha Provisória
+                  </label>
+                  <input id="member-password" name="member_password" type="password" required
+                         autocomplete="new-password"
+                         placeholder="Digite uma senha"
+                         aria-describedby="member-password-error"
+                         class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
+                  <p id="member-password-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+                </div>
+
+                <!-- Access level -->
+                <div>
+                  <label for="member-role" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
+                    Nível de Acesso
+                  </label>
+                  <div class="relative">
+                    <select id="member-role" name="member_role" required
+                            class="block min-h-11 h-12 w-full appearance-none rounded-lg border border-slate-300 bg-white pl-3.5 pr-10 text-base text-[#0F172A] transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
+                      <option value="attendant">Atendente</option>
+                      <option value="manager">Gerente</option>
+                    </select>
+                    <!-- Icon: chevron down -->
+                    <svg class="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-[#64748B]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6-6"/></svg>
+                  </div>
+                </div>
+              </div>
+
+              <button type="submit"
+                      class="btn btn-primary min-h-11 h-auto w-full rounded-lg border-[#00ABE4] bg-[#00ABE4] px-5 text-base font-semibold text-[#0F172A] shadow-sm hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
+                <span aria-hidden="true" class="text-lg leading-none">+</span>
+                Adicionar Membro
+              </button>
+            </form>
+
+            <!-- Team member list -->
+            <ul id="team-list" class="mt-6 divide-y divide-slate-200">
+              <!-- Populated by script -->
+            </ul>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Toast feedback region (top-right on desktop, above bottom bar on mobile) -->
+  <div id="toast-region"
+       aria-live="polite" aria-atomic="true"
+       class="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:items-end lg:top-6 lg:bottom-auto">
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- MOBILE / TABLET BOTTOM NAVIGATION (< 1024px)          -->
+  <!-- Placed after <main> so Tab order stays logical        -->
+  <!-- ===================================================== -->
+  <nav id="bottom-nav"
+       class="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_8px_rgba(15,23,42,0.06)]"
+       aria-label="Navegação principal">
+    <ul class="mx-auto grid max-w-lg grid-cols-4">
+      <li>
+        <a href="dashboard.html"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
+          </span>
+          Dashboard
+        </a>
+      </li>
+      <li>
+        <a href="products.html"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
+          </span>
+          Estoque
+        </a>
+      </li>
+      <li>
+        <a href="settings.html" aria-current="page" aria-label="Loja — Gestão da Loja"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full bg-[#E0F4FC]">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
+          </span>
+          Loja
+        </a>
+      </li>
+      <li>
+        <button type="button" data-logout
+                class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4] cursor-pointer">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
+          </span>
+          Sair
+        </button>
+      </li>
+    </ul>
+  </nav>
+
+  <!-- FlyonUI interactive components (loaded for future use; no build step) -->
+  <script src="https://cdn.jsdelivr.net/npm/flyonui@2/dist/index.js" defer></script>
+
+  <script>
+    // Logout: no back-end yet, so simply return to the login screen
+    document.querySelectorAll('[data-logout]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        window.location.href = 'login.html';
+      });
+    });
+
+    // Store management prototype: categories & team CRUD (no back-end yet)
+    (function () {
+      var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+      var ICON_ERROR = '<svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>';
+      var ICON_SUCCESS = '<svg class="mt-0.5 size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>';
+
+      var ROLE_CONFIG = {
+        owner: { label: 'Proprietário', badgeClass: 'bg-[#E0F4FC] text-[#0F172A]' },
+        manager: { label: 'Gerente', badgeClass: 'bg-slate-100 text-[#0F172A]' },
+        attendant: { label: 'Atendente', badgeClass: 'bg-slate-100 text-[#475569]' }
+      };
+
+      var nextCategoryId = 5;
+      var categories = [
+        { id: 1, name: 'Mercearia', hasProducts: true },
+        { id: 2, name: 'Bebidas', hasProducts: true },
+        { id: 3, name: 'Limpeza', hasProducts: false },
+        { id: 4, name: 'Higiene', hasProducts: false }
+      ];
+
+      var nextMemberId = 4;
+      var members = [
+        { id: 1, name: 'Ana Silva', email: 'anasilva@email.com', role: 'owner' },
+        { id: 2, name: 'Bruno Costa', email: 'bruno@email.com', role: 'manager' },
+        { id: 3, name: 'Carlos Souza', email: 'carlos@email.com', role: 'attendant' }
+      ];
+
+      var categoryForm = document.getElementById('category-form');
+      var categoryInput = document.getElementById('category-name');
+      var categoryList = document.getElementById('category-list');
+
+      var teamForm = document.getElementById('team-form');
+      var teamFeedback = document.getElementById('team-feedback');
+      var memberNameInput = document.getElementById('member-name');
+      var memberEmailInput = document.getElementById('member-email');
+      var memberPasswordInput = document.getElementById('member-password');
+      var memberRoleSelect = document.getElementById('member-role');
+      var teamList = document.getElementById('team-list');
+
+      var toastRegion = document.getElementById('toast-region');
+      var toastTimer = null;
+
+      function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      function showToast(type, message) {
+        if (toastTimer) window.clearTimeout(toastTimer);
+
+        var isError = type === 'error';
+        var boxClass = isError
+          ? 'border-[#DC2626]/30 bg-[#FEE2E2] text-[#B91C1C]'
+          : 'border-[#16A34A]/30 bg-[#DCFCE7] text-[#166534]';
+        var icon = isError ? ICON_ERROR : ICON_SUCCESS;
+
+        toastRegion.innerHTML =
+          '<div class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border px-4 py-3 shadow-lg ' + boxClass + '">' +
+            icon +
+            '<p class="text-sm font-semibold">' + escapeHtml(message) + '</p>' +
+          '</div>';
+
+        toastTimer = window.setTimeout(function () {
+          toastRegion.innerHTML = '';
+        }, 3000);
+      }
+
+      function setFieldError(input, errorId, message) {
+        var errorEl = document.getElementById(errorId);
+        if (message) {
+          input.setAttribute('aria-invalid', 'true');
+          errorEl.textContent = message;
+          errorEl.classList.remove('hidden');
+        } else {
+          input.removeAttribute('aria-invalid');
+          errorEl.textContent = '';
+          errorEl.classList.add('hidden');
+        }
+      }
+
+      // ===================================================
+      // CATEGORIES
+      // ===================================================
+      function renderCategories() {
+        categoryList.innerHTML = categories.map(function (cat) {
+          var safeName = escapeHtml(cat.name);
+          return (
+            '<li class="flex items-center justify-between gap-3 py-2.5">' +
+              '<span class="text-base font-medium text-[#0F172A]">' + safeName + '</span>' +
+              '<button type="button" data-delete-category="' + cat.id + '"' +
+                ' aria-label="Excluir categoria ' + safeName + '"' +
+                ' class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">' +
+                'Excluir' +
+              '</button>' +
+            '</li>'
+          );
+        }).join('');
+      }
+
+      categoryInput.addEventListener('input', function () {
+        if (categoryInput.hasAttribute('aria-invalid') && categoryInput.value.trim()) {
+          setFieldError(categoryInput, 'category-name-error', '');
+        }
+      });
+
+      categoryForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var rawName = categoryInput.value.trim();
+
+        if (!rawName) {
+          setFieldError(categoryInput, 'category-name-error', 'Informe o nome da categoria.');
+          categoryInput.focus();
+          return;
+        }
+
+        var normalized = rawName.toLowerCase();
+        var exists = categories.some(function (cat) {
+          return cat.name.toLowerCase() === normalized;
+        });
+
+        if (exists) {
+          setFieldError(categoryInput, 'category-name-error', 'Esta categoria já está cadastrada.');
+          showToast('error', 'Esta categoria já está cadastrada.');
+          categoryInput.focus();
+          return;
+        }
+
+        setFieldError(categoryInput, 'category-name-error', '');
+        categories.push({ id: nextCategoryId++, name: rawName, hasProducts: false });
+        renderCategories();
+        categoryInput.value = '';
+        categoryInput.focus();
+        showToast('success', 'Categoria adicionada com sucesso!');
+      });
+
+      categoryList.addEventListener('click', function (event) {
+        var button = event.target.closest('button[data-delete-category]');
+        if (!button) return;
+
+        var id = Number(button.getAttribute('data-delete-category'));
+        var cat = categories.find(function (item) { return item.id === id; });
+        if (!cat) return;
+
+        if (cat.hasProducts) {
+          showToast('error', 'Não é possível excluir uma categoria que possui produtos.');
+          return;
+        }
+
+        categories = categories.filter(function (item) { return item.id !== id; });
+        renderCategories();
+        showToast('success', 'Categoria "' + cat.name + '" excluída com sucesso!');
+        categoryInput.focus();
+      });
+
+      // ===================================================
+      // TEAM MEMBERS
+      // ===================================================
+      function showTeamError(message) {
+        teamFeedback.innerHTML =
+          '<div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">' +
+            ICON_ERROR + '<p>' + escapeHtml(message) + '</p>' +
+          '</div>';
+      }
+
+      function clearTeamError() {
+        teamFeedback.innerHTML = '';
+      }
+
+      function renderTeam() {
+        teamList.innerHTML = members.map(function (member) {
+          var safeName = escapeHtml(member.name);
+          var safeEmail = escapeHtml(member.email);
+          var roleCfg = ROLE_CONFIG[member.role] || ROLE_CONFIG.attendant;
+          var removeBtn = member.role === 'owner'
+            ? ''
+            : '<button type="button" data-remove-member="' + member.id + '"' +
+                ' aria-label="Remover membro ' + safeName + '"' +
+                ' class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">' +
+                'Remover' +
+              '</button>';
+
+          return (
+            '<li class="flex flex-wrap items-center justify-between gap-2 py-3">' +
+              '<div class="min-w-0">' +
+                '<p class="text-base font-semibold text-[#0F172A]">' + safeName + '</p>' +
+                '<p class="truncate text-sm text-[#64748B]">' + safeEmail + '</p>' +
+              '</div>' +
+              '<div class="flex items-center gap-2">' +
+                '<span class="badge h-auto rounded-md border-0 px-2.5 py-1 text-xs font-semibold ' + roleCfg.badgeClass + '">' +
+                  escapeHtml(roleCfg.label) +
+                '</span>' +
+                removeBtn +
+              '</div>' +
+            '</li>'
+          );
+        }).join('');
+      }
+
+      memberNameInput.addEventListener('input', function () {
+        if (memberNameInput.hasAttribute('aria-invalid') && memberNameInput.value.trim()) {
+          setFieldError(memberNameInput, 'member-name-error', '');
+        }
+      });
+      memberEmailInput.addEventListener('input', function () {
+        if (memberEmailInput.hasAttribute('aria-invalid')) {
+          setFieldError(memberEmailInput, 'member-email-error', '');
+          clearTeamError();
+        }
+      });
+      memberPasswordInput.addEventListener('input', function () {
+        if (memberPasswordInput.hasAttribute('aria-invalid') && memberPasswordInput.value) {
+          setFieldError(memberPasswordInput, 'member-password-error', '');
+        }
+      });
+
+      teamForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        clearTeamError();
+
+        var name = memberNameInput.value.trim();
+        var email = memberEmailInput.value.trim();
+        var password = memberPasswordInput.value;
+        var role = memberRoleSelect.value;
+
+        var nameError = name ? '' : 'Informe o nome do usuário.';
+        var emailError = '';
+        if (!email) {
+          emailError = 'Informe o e-mail do usuário.';
+        } else if (!EMAIL_PATTERN.test(email)) {
+          emailError = 'Informe um e-mail válido.';
+        }
+        var passwordError = password ? '' : 'Informe uma senha provisória.';
+
+        setFieldError(memberNameInput, 'member-name-error', nameError);
+        setFieldError(memberEmailInput, 'member-email-error', emailError);
+        setFieldError(memberPasswordInput, 'member-password-error', passwordError);
+
+        if (nameError || emailError || passwordError) {
+          if (nameError) memberNameInput.focus();
+          else if (emailError) memberEmailInput.focus();
+          else memberPasswordInput.focus();
+          return;
+        }
+
+        // Duplicate email check
+        var emailExists = members.some(function (member) {
+          return member.email.toLowerCase() === email.toLowerCase();
+        });
+
+        if (emailExists) {
+          var dupMessage = 'Este e-mail já está em uso.';
+          setFieldError(memberEmailInput, 'member-email-error', dupMessage);
+          showTeamError(dupMessage);
+          showToast('error', dupMessage);
+          memberEmailInput.focus();
+          return;
+        }
+
+        members.push({
+          id: nextMemberId++,
+          name: name,
+          email: email,
+          role: role === 'manager' ? 'manager' : 'attendant'
+        });
+        renderTeam();
+        teamForm.reset();
+        memberNameInput.focus();
+        showToast('success', 'Usuário cadastrado com sucesso!');
+      });
+
+      teamList.addEventListener('click', function (event) {
+        var button = event.target.closest('button[data-remove-member]');
+        if (!button) return;
+
+        var id = Number(button.getAttribute('data-remove-member'));
+        var member = members.find(function (item) { return item.id === id; });
+        if (!member || member.role === 'owner') return;
+
+        members = members.filter(function (item) { return item.id !== id; });
+        renderTeam();
+        showToast('success', 'Membro "' + member.name + '" removido da equipe.');
+        memberNameInput.focus();
+      });
+
+      // Initial render
+      renderCategories();
+      renderTeam();
+    })();
+  </script>
+</body>
+</html>
