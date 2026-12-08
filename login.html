@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Entrar | KLOP</title>
+  <meta name="description" content="KLOP — Acesse o painel da sua loja para controlar o estoque." />
+
+  <!-- Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FlyonUI (precompiled component CSS via CDN) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flyonui@2/flyonui.min.css" />
+
+  <!-- Tailwind CSS v4 (browser build, no compilation step required) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+
+  <style>
+    /* Map FlyonUI theme tokens to the KLOP official palette */
+    html[data-theme="light"] {
+      --color-primary: #00ABE4;
+      /* Dark text on the primary color keeps WCAG AA contrast (6.7:1) */
+      --color-primary-content: #0F172A;
+      --color-base-100: #FFFFFF;
+      --color-base-200: #E9F1FA;
+      --color-base-content: #0F172A;
+    }
+
+    body {
+      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Respect users who prefer reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="min-h-screen bg-[#E9F1FA] text-[#0F172A] antialiased">
+
+  <!-- Skip link: first Tab stop for keyboard users -->
+  <a href="#main-content"
+     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#0F172A] focus:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+    Pular para o conteúdo principal
+  </a>
+
+  <!-- Public page: no sidebar and no bottom navigation -->
+  <main id="main-content" tabindex="-1"
+        class="outline-none flex min-h-screen items-center justify-center px-4 py-10 sm:px-6">
+
+    <section aria-labelledby="login-title"
+             class="card w-full max-w-[420px] rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div class="card-body p-6 sm:p-10">
+
+        <!-- Brand + subtitle -->
+        <header class="mb-6 text-center">
+          <h1 id="login-title">
+            <span class="block text-5xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
+            <span class="sr-only">KLOP — Entrar no painel</span>
+          </h1>
+          <p class="mx-auto mt-3 max-w-[18rem] text-base text-[#64748B]">
+            Acesse o painel da sua loja para controlar o estoque.
+          </p>
+        </header>
+
+        <!-- Feedback area (error / success), announced by screen readers -->
+        <div id="form-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-5"></div>
+
+        <form id="login-form" action="dashboard.html" method="post" novalidate class="flex flex-col gap-5">
+
+          <!-- Email field -->
+          <div>
+            <label for="login-email" class="mb-1.5 block text-sm font-medium text-[#0F172A]">E-mail</label>
+            <input id="login-email" name="email" type="email" required
+                   autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false"
+                   placeholder="dono@merceariasaojose.com.br"
+                   aria-describedby="login-email-error"
+                   class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
+            <p id="login-email-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+          </div>
+
+          <!-- Password field with show/hide toggle -->
+          <div>
+            <label for="login-password" class="mb-1.5 block text-sm font-medium text-[#0F172A]">Senha</label>
+            <div class="relative">
+              <input id="login-password" name="password" type="password" required
+                     autocomplete="current-password"
+                     placeholder="Digite sua senha"
+                     aria-describedby="login-password-error"
+                     class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white pl-3.5 pr-14 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
+              <button type="button" id="toggle-password"
+                      aria-controls="login-password" aria-pressed="false" aria-label="Mostrar senha"
+                      class="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
+                <!-- Icon: eye (password hidden) -->
+                <svg data-icon="show" class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0-4 0"/><path d="M21 12c-2.4 4-5.4 6-9 6c-3.6 0-6.6-2-9-6c2.4-4 5.4-6 9-6c3.6 0 6.6 2 9 6"/></svg>
+                <!-- Icon: eye-off (password visible) -->
+                <svg data-icon="hide" class="hidden size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828"/><path d="M16.681 16.673A8.717 8.717 0 0 1 12 18c-3.6 0-6.6-2-9-6c1.272-2.12 2.712-3.678 4.32-4.674m2.86-1.146A9.055 9.055 0 0 1 12 6c3.6 0 6.6 2 9 6c-.666 1.11-1.379 2.067-2.138 2.87"/><path d="M3 3l18 18"/></svg>
+              </button>
+            </div>
+            <p id="login-password-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+          </div>
+
+          <!-- Primary action -->
+          <button type="submit" id="login-submit"
+                  class="btn btn-primary mt-1 min-h-11 h-12 w-full rounded-lg border-[#00ABE4] bg-[#00ABE4] px-5 text-base font-semibold text-[#0F172A] shadow-sm hover:border-[#0098CC] hover:bg-[#0098CC] disabled:cursor-wait disabled:border-[#00ABE4] disabled:bg-[#00ABE4] disabled:text-[#0F172A] disabled:opacity-80 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
+            <span id="login-submit-spinner" class="loading loading-spinner loading-sm hidden" aria-hidden="true"></span>
+            <span id="login-submit-label">Entrar</span>
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- FlyonUI interactive components (loaded for future use; no build step) -->
+  <script src="https://cdn.jsdelivr.net/npm/flyonui@2/dist/index.js" defer></script>
+
+  <script>
+    // Login prototype: client-side validation + simulated authentication (no back-end yet)
+    (function () {
+      var form = document.getElementById('login-form');
+      var emailInput = document.getElementById('login-email');
+      var passwordInput = document.getElementById('login-password');
+      var toggleButton = document.getElementById('toggle-password');
+      var submitButton = document.getElementById('login-submit');
+      var submitLabel = document.getElementById('login-submit-label');
+      var submitSpinner = document.getElementById('login-submit-spinner');
+      var feedback = document.getElementById('form-feedback');
+
+      var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+      var LOADING_DELAY_MS = 1200;
+      var REDIRECT_DELAY_MS = 1200;
+      var isSubmitting = false;
+
+      var ICON_ERROR = '<svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>';
+      var ICON_SUCCESS = '<svg class="mt-0.5 size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>';
+
+      // ---------- Password visibility toggle ----------
+      toggleButton.addEventListener('click', function () {
+        var willShow = passwordInput.type === 'password';
+        passwordInput.type = willShow ? 'text' : 'password';
+        toggleButton.setAttribute('aria-pressed', String(willShow));
+        toggleButton.setAttribute('aria-label', willShow ? 'Ocultar senha' : 'Mostrar senha');
+        toggleButton.querySelector('[data-icon="show"]').classList.toggle('hidden', willShow);
+        toggleButton.querySelector('[data-icon="hide"]').classList.toggle('hidden', !willShow);
+      });
+
+      // ---------- Feedback helpers ----------
+      function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      function showError(messages) {
+        var items = messages.map(function (msg) { return '<li>' + escapeHtml(msg) + '</li>'; }).join('');
+        feedback.innerHTML =
+          '<div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]">' +
+            ICON_ERROR +
+            '<div><p class="font-semibold">Não foi possível entrar.</p>' +
+            '<ul class="mt-1 list-disc pl-4">' + items + '</ul></div>' +
+          '</div>';
+      }
+
+      function showSuccess(message) {
+        feedback.innerHTML =
+          '<div class="flex items-start gap-3 rounded-lg border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-sm font-semibold text-[#166534]">' +
+            ICON_SUCCESS + '<p>' + escapeHtml(message) + '</p>' +
+          '</div>';
+      }
+
+      function clearFeedback() {
+        feedback.innerHTML = '';
+      }
+
+      function setFieldError(input, message) {
+        var errorEl = document.getElementById(input.getAttribute('aria-describedby'));
+        if (message) {
+          input.setAttribute('aria-invalid', 'true');
+          errorEl.textContent = message;
+          errorEl.classList.remove('hidden');
+        } else {
+          input.removeAttribute('aria-invalid');
+          errorEl.textContent = '';
+          errorEl.classList.add('hidden');
+        }
+      }
+
+      // ---------- Validation ----------
+      function validateEmail() {
+        var value = emailInput.value.trim();
+        if (!value) return 'Informe o seu e-mail.';
+        if (!EMAIL_PATTERN.test(value)) return 'Informe um e-mail válido (ex.: dono@merceariasaojose.com.br).';
+        return '';
+      }
+
+      function validatePassword() {
+        return passwordInput.value ? '' : 'Informe a sua senha.';
+      }
+
+      // Clear a field's error as soon as it becomes valid
+      emailInput.addEventListener('input', function () {
+        if (emailInput.hasAttribute('aria-invalid') && !validateEmail()) setFieldError(emailInput, '');
+      });
+      passwordInput.addEventListener('input', function () {
+        if (passwordInput.hasAttribute('aria-invalid') && !validatePassword()) setFieldError(passwordInput, '');
+      });
+
+      // ---------- Loading state ----------
+      function setLoading(isLoading) {
+        submitButton.disabled = isLoading;
+        submitButton.setAttribute('aria-busy', String(isLoading));
+        submitSpinner.classList.toggle('hidden', !isLoading);
+        submitLabel.textContent = isLoading ? 'Entrando...' : 'Entrar';
+      }
+
+      // ---------- Submit ----------
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (isSubmitting) return;
+
+        var emailError = validateEmail();
+        var passwordError = validatePassword();
+        setFieldError(emailInput, emailError);
+        setFieldError(passwordInput, passwordError);
+
+        var errors = [emailError, passwordError].filter(Boolean);
+        if (errors.length) {
+          showError(errors);
+          // Move focus to the first invalid field
+          (emailError ? emailInput : passwordInput).focus();
+          return;
+        }
+
+        // Simulated authentication
+        isSubmitting = true;
+        clearFeedback();
+        setLoading(true);
+
+        window.setTimeout(function () {
+          showSuccess('Login realizado com sucesso! Redirecionando para o painel...');
+          submitLabel.textContent = 'Redirecionando...';
+
+          window.setTimeout(function () {
+            window.location.href = 'dashboard.html';
+          }, REDIRECT_DELAY_MS);
+        }, LOADING_DELAY_MS);
+      });
+    })();
+  </script>
+</body>
+</html>
