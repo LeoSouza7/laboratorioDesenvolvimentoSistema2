@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Estoque e Movimentação Rápida | KLOP</title>
+  <meta name="description" content="KLOP — Lista de produtos com semáforo de estoque e movimentação rápida em um clique." />
+
+  <!-- Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FlyonUI (precompiled component CSS via CDN) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flyonui@2/flyonui.min.css" />
+
+  <!-- Tailwind CSS v4 (browser build, no compilation step required) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+
+  <style>
+    /* Map FlyonUI theme tokens to the KLOP official palette */
+    html[data-theme="light"] {
+      --color-primary: #00ABE4;
+      /* Dark text on the primary color keeps WCAG AA contrast (6.7:1) */
+      --color-primary-content: #0F172A;
+      --color-base-100: #FFFFFF;
+      --color-base-200: #E9F1FA;
+      --color-base-content: #0F172A;
+    }
+
+    body {
+      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Respect users who prefer reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="min-h-screen bg-[#E9F1FA] text-[#0F172A] antialiased">
+
+  <!-- Skip link: first Tab stop for keyboard users -->
+  <a href="#main-content"
+     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#0F172A] focus:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+    Pular para o conteúdo principal
+  </a>
+
+  <!-- ===================================================== -->
+  <!-- DESKTOP SIDEBAR (>= 1024px)                           -->
+  <!-- ===================================================== -->
+  <aside id="app-sidebar"
+         class="hidden lg:flex fixed inset-y-0 left-0 z-40 w-[240px] flex-col border-r border-slate-200 bg-white"
+         aria-label="Menu lateral">
+    <div class="px-6 pt-8 pb-6">
+      <a href="dashboard.html"
+         class="inline-block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
+         aria-label="KLOP — ir para o Dashboard">
+        <span class="block text-4xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
+      </a>
+      <p class="mt-1 text-sm text-[#64748B]">Mercearia São José</p>
+    </div>
+
+    <nav class="flex-1 px-4" aria-label="Navegação principal">
+      <ul class="flex flex-col gap-1">
+        <li>
+          <a href="dashboard.html"
+             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+            <!-- Icon: layout dashboard -->
+            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
+            Dashboard
+          </a>
+        </li>
+        <li>
+          <a href="products.html" aria-current="page"
+             class="relative flex min-h-11 items-center gap-3 rounded-lg bg-[#E0F4FC] px-3 py-2.5 font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] before:absolute before:-left-4 before:top-1 before:bottom-1 before:w-1 before:rounded-r before:bg-[#00ABE4]">
+            <!-- Icon: package -->
+            <svg class="size-5 shrink-0 text-[#0F172A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
+            Estoque
+          </a>
+        </li>
+        <li>
+          <a href="settings.html"
+             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+            <!-- Icon: building store -->
+            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
+            Gestão da Loja
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="border-t border-slate-200 p-4">
+      <button type="button" data-logout
+              class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
+        <!-- Icon: logout -->
+        <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
+        Sair
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================== -->
+  <!-- MOBILE / TABLET TOP BAR (< 1024px)                    -->
+  <!-- ===================================================== -->
+  <header id="mobile-topbar"
+          class="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
+    <a href="dashboard.html"
+       class="flex min-h-11 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
+       aria-label="KLOP, Mercearia São José — ir para o Dashboard">
+      <span class="text-2xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
+      <span class="h-5 w-px bg-slate-300" aria-hidden="true"></span>
+      <span class="text-sm font-medium text-[#64748B]" aria-hidden="true">Mercearia São José</span>
+    </a>
+  </header>
+
+  <!-- ===================================================== -->
+  <!-- MAIN CONTENT                                          -->
+  <!-- ===================================================== -->
+  <main id="main-content" tabindex="-1"
+        class="outline-none lg:ml-[240px] px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-10">
+    <div class="mx-auto max-w-6xl">
+
+      <!-- Page header -->
+      <header class="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between lg:mb-8">
+        <div>
+          <h1 class="text-2xl font-bold leading-tight tracking-tight text-[#0F172A]">Estoque e Movimentação Rápida</h1>
+          <p class="mt-1 text-sm text-[#64748B]">Ajuste as quantidades em um clique</p>
+        </div>
+
+        <div class="flex flex-col gap-3 sm:flex-row">
+          <a href="product-new.html"
+             class="btn btn-primary min-h-11 h-auto rounded-lg border-[#00ABE4] bg-[#00ABE4] px-5 text-base font-semibold text-[#0F172A] shadow-sm hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
+            <span aria-hidden="true" class="text-lg leading-none">+</span>
+            Novo Produto
+          </a>
+        </div>
+      </header>
+
+      <!-- Active status filter banner (shown only when arriving from Dashboard traffic-light cards) -->
+      <div id="status-filter-banner"
+           class="mb-4 hidden items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
+        <p class="text-[#334155]">
+          Exibindo apenas produtos com status:
+          <strong id="status-filter-label" class="font-semibold text-[#0F172A]"></strong>
+        </p>
+        <a href="products.html"
+           class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-[#0F172A] underline decoration-[#00ABE4] decoration-2 underline-offset-4 hover:bg-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+          Ver todos
+        </a>
+      </div>
+
+      <!-- Product inventory section -->
+      <section aria-labelledby="inventory-list-title">
+        <h2 id="inventory-list-title" class="sr-only">Lista de produtos em estoque</h2>
+
+        <!-- DESKTOP TABLE (>= 1024px) -->
+        <div class="hidden lg:block overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <table class="w-full border-collapse text-left">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50/60">
+                <th scope="col" class="px-6 py-4 text-sm font-medium text-[#64748B]">Status</th>
+                <th scope="col" class="px-6 py-4 text-sm font-medium text-[#64748B]">Produto</th>
+                <th scope="col" class="px-6 py-4 text-sm font-medium text-[#64748B]">Categoria</th>
+                <th scope="col" class="px-6 py-4 text-right text-sm font-medium text-[#64748B]">Quantidade</th>
+                <th scope="col" class="px-6 py-4 text-right text-sm font-medium text-[#64748B]">Movimentação</th>
+              </tr>
+            </thead>
+            <tbody id="desktop-product-rows" class="divide-y divide-slate-200">
+              <!-- Populated by script -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- MOBILE / TABLET CARD LIST (< 1024px) -->
+        <ul id="mobile-product-cards" class="lg:hidden flex flex-col gap-3">
+          <!-- Populated by script -->
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <!-- Toast feedback region (top-right on desktop, above bottom bar on mobile) -->
+  <div id="toast-region"
+       aria-live="polite" aria-atomic="true"
+       class="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:items-end lg:top-6 lg:bottom-auto">
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- MOBILE / TABLET BOTTOM NAVIGATION (< 1024px)          -->
+  <!-- Placed after <main> so Tab order stays logical        -->
+  <!-- ===================================================== -->
+  <nav id="bottom-nav"
+       class="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_8px_rgba(15,23,42,0.06)]"
+       aria-label="Navegação principal">
+    <ul class="mx-auto grid max-w-lg grid-cols-4">
+      <li>
+        <a href="dashboard.html"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
+          </span>
+          Dashboard
+        </a>
+      </li>
+      <li>
+        <a href="products.html" aria-current="page"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full bg-[#E0F4FC]">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
+          </span>
+          Estoque
+        </a>
+      </li>
+      <li>
+        <a href="settings.html" aria-label="Loja — Gestão da Loja"
+           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
+          </span>
+          Loja
+        </a>
+      </li>
+      <li>
+        <button type="button" data-logout
+                class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4] cursor-pointer">
+          <span class="flex h-8 w-14 items-center justify-center rounded-full">
+            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
+          </span>
+          Sair
+        </button>
+      </li>
+    </ul>
+  </nav>
+
+  <!-- FlyonUI interactive components (loaded for future use; no build step) -->
+  <script src="https://cdn.jsdelivr.net/npm/flyonui@2/dist/index.js" defer></script>
+
+  <script>
+    // Logout: no back-end yet, so simply return to the login screen
+    document.querySelectorAll('[data-logout]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        window.location.href = 'login.html';
+      });
+    });
+
+    // Inventory quick movement prototype (no back-end yet)
+    (function () {
+      var products = [
+        { id: 1, name: 'Azeite de Oliva — 500ml', category: 'Mercearia', quantity: 0 },
+        { id: 2, name: 'Fermento Químico — 100g', category: 'Mercearia', quantity: 0 },
+        { id: 3, name: 'Café Moído — 500g', category: 'Mercearia', quantity: 4 },
+        { id: 4, name: 'Leite Integral — 1L', category: 'Bebidas', quantity: 2 },
+        { id: 5, name: 'Detergente Neutro — 500ml', category: 'Limpeza', quantity: 5 },
+        { id: 6, name: 'Açúcar Refinado — 1kg', category: 'Mercearia', quantity: 6 },
+        { id: 7, name: 'Feijão Carioca — 1kg', category: 'Mercearia', quantity: 19 },
+        { id: 8, name: 'Arroz Tipo 1 — 5kg', category: 'Mercearia', quantity: 28 }
+      ];
+
+      var STATUS_CONFIG = {
+        out: {
+          label: 'Zerado',
+          filterLabel: 'Zerados (0)',
+          badgeClass: 'badge h-auto gap-1.5 rounded-md border-0 bg-[#FEE2E2] px-2.5 py-1 text-sm font-semibold text-[#B91C1C]',
+          iconSvg: '<svg class="size-4 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>'
+        },
+        low: {
+          label: 'Baixo',
+          filterLabel: 'Estoque Baixo (1–5)',
+          badgeClass: 'badge h-auto gap-1.5 rounded-md border-0 bg-[#FEF3C7] px-2.5 py-1 text-sm font-semibold text-[#92400E]',
+          iconSvg: '<svg class="size-4 shrink-0 text-[#D97706]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.67c.955 0 1.845.467 2.39 1.247l.105.16 8.114 13.548a2.914 2.914 0 0 1-2.307 4.363l-.195.008H3.882a2.914 2.914 0 0 1-2.582-4.2l.099-.185 8.11-13.538A2.91 2.91 0 0 1 12 1.67M12.01 15l-.127.007a1 1 0 0 0 0 1.986L12 17l.127-.007a1 1 0 0 0 0-1.986zM12 8a1 1 0 0 0-.993.883L11 9v4l.007.117a1 1 0 0 0 1.986 0L13 13V9l-.007-.117A1 1 0 0 0 12 8"/></svg>'
+        },
+        normal: {
+          label: 'Normal',
+          filterLabel: 'Estoque Normal (>5)',
+          badgeClass: 'badge h-auto gap-1.5 rounded-md border-0 bg-[#DCFCE7] px-2.5 py-1 text-sm font-semibold text-[#166534]',
+          iconSvg: '<svg class="size-4 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>'
+        }
+      };
+
+      var ICON_MINUS = '<svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>';
+      var ICON_PLUS = '<svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
+
+      var desktopBody = document.getElementById('desktop-product-rows');
+      var mobileList = document.getElementById('mobile-product-cards');
+      var toastRegion = document.getElementById('toast-region');
+      var filterBanner = document.getElementById('status-filter-banner');
+      var filterLabel = document.getElementById('status-filter-label');
+      var toastTimer = null;
+
+      function getStockStatus(quantity) {
+        if (quantity <= 0) return 'out';
+        if (quantity <= 5) return 'low';
+        return 'normal';
+      }
+
+      function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      function buildBadgeHtml(quantity) {
+        var cfg = STATUS_CONFIG[getStockStatus(quantity)];
+        return '<span class="' + cfg.badgeClass + '">' + cfg.iconSvg + escapeHtml(cfg.label) + '</span>';
+      }
+
+      // Check optional ?status=out|low|normal filter from Dashboard links
+      var params = new URLSearchParams(window.location.search);
+      var statusFilter = params.get('status');
+      var visibleProducts = products;
+
+      if (statusFilter && STATUS_CONFIG[statusFilter]) {
+        visibleProducts = products.filter(function (item) {
+          return getStockStatus(item.quantity) === statusFilter;
+        });
+        filterLabel.textContent = STATUS_CONFIG[statusFilter].filterLabel;
+        filterBanner.classList.remove('hidden');
+        filterBanner.classList.add('flex');
+      }
+
+      // Initial render (subsequent clicks update DOM nodes in place to preserve keyboard focus)
+      function renderInitialList() {
+        var desktopHtml = '';
+        var mobileHtml = '';
+
+        visibleProducts.forEach(function (product) {
+          var isZero = product.quantity <= 0;
+          var qtyColorClass = isZero ? 'text-[#B91C1C]' : 'text-[#0F172A]';
+          var safeName = escapeHtml(product.name);
+          var safeCategory = escapeHtml(product.category);
+          var badgeHtml = buildBadgeHtml(product.quantity);
+
+          var minusBaseClasses =
+            'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-[#0F172A] transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate-300 disabled:hover:bg-slate-50 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer';
+
+          var plusBaseClasses =
+            'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[#00ABE4] bg-[#00ABE4] text-[#0F172A] shadow-sm transition-colors hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer';
+
+          // Desktop table row
+          desktopHtml +=
+            '<tr data-product-id="' + product.id + '" class="transition-colors hover:bg-slate-50/70">' +
+              '<td class="px-6 py-4 whitespace-nowrap" data-badge-slot>' + badgeHtml + '</td>' +
+              '<td class="px-6 py-4 text-base font-semibold text-[#0F172A]">' + safeName + '</td>' +
+              '<td class="px-6 py-4 text-sm text-[#64748B]">' + safeCategory + '</td>' +
+              '<td class="px-6 py-4 text-right whitespace-nowrap">' +
+                '<span data-quantity-value class="text-lg font-bold tabular-nums ' + qtyColorClass + '">' + product.quantity + '</span>' +
+              '</td>' +
+              '<td class="px-6 py-4 whitespace-nowrap">' +
+                '<div class="flex items-center justify-end gap-2">' +
+                  '<button type="button" data-action="decrement" data-product-id="' + product.id + '"' +
+                    (isZero ? ' disabled' : '') +
+                    ' aria-label="Remover 1 unidade de ' + safeName + '"' +
+                    ' class="size-11 ' + minusBaseClasses + '">' + ICON_MINUS + '</button>' +
+                  '<button type="button" data-action="increment" data-product-id="' + product.id + '"' +
+                    ' aria-label="Adicionar 1 unidade de ' + safeName + '"' +
+                    ' class="size-11 ' + plusBaseClasses + '">' + ICON_PLUS + '</button>' +
+                '</div>' +
+              '</td>' +
+            '</tr>';
+
+          // Mobile stacked card
+          mobileHtml +=
+            '<li data-product-id="' + product.id + '" class="card rounded-xl border border-slate-200 bg-white shadow-sm">' +
+              '<div class="card-body p-4">' +
+                '<div class="flex items-center justify-between gap-2">' +
+                  '<div data-badge-slot>' + badgeHtml + '</div>' +
+                  '<span class="text-sm text-[#64748B]">' + safeCategory + '</span>' +
+                '</div>' +
+                '<h3 class="mt-2 text-base font-semibold text-[#0F172A]">' + safeName + '</h3>' +
+                '<div class="mt-4 flex items-center justify-between gap-4 border-t border-slate-100 pt-3">' +
+                  '<button type="button" data-action="decrement" data-product-id="' + product.id + '"' +
+                    (isZero ? ' disabled' : '') +
+                    ' aria-label="Remover 1 unidade de ' + safeName + '"' +
+                    ' class="size-12 ' + minusBaseClasses + '">' + ICON_MINUS + '</button>' +
+                  '<div class="flex flex-col items-center">' +
+                    '<span data-quantity-value class="text-2xl font-bold leading-none tabular-nums ' + qtyColorClass + '">' + product.quantity + '</span>' +
+                    '<span class="mt-1 text-xs text-[#64748B]">em estoque</span>' +
+                  '</div>' +
+                  '<button type="button" data-action="increment" data-product-id="' + product.id + '"' +
+                    ' aria-label="Adicionar 1 unidade de ' + safeName + '"' +
+                    ' class="size-12 ' + plusBaseClasses + '">' + ICON_PLUS + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</li>';
+        });
+
+        desktopBody.innerHTML = desktopHtml;
+        mobileList.innerHTML = mobileHtml;
+      }
+
+      // Sync both desktop row and mobile card for a single product without recreating elements
+      function syncProductDom(product, triggerButton) {
+        var isZero = product.quantity <= 0;
+        var badgeHtml = buildBadgeHtml(product.quantity);
+
+        document.querySelectorAll('tr[data-product-id="' + product.id + '"], li[data-product-id="' + product.id + '"]').forEach(function (container) {
+          var badgeSlot = container.querySelector('[data-badge-slot]');
+          if (badgeSlot) badgeSlot.innerHTML = badgeHtml;
+
+          var qtyEl = container.querySelector('[data-quantity-value]');
+          if (qtyEl) {
+            qtyEl.textContent = String(product.quantity);
+            qtyEl.classList.toggle('text-[#B91C1C]', isZero);
+            qtyEl.classList.toggle('text-[#0F172A]', !isZero);
+          }
+
+          var minusBtn = container.querySelector('button[data-action="decrement"]');
+          if (minusBtn) {
+            minusBtn.disabled = isZero;
+          }
+        });
+
+        // If the currently focused "-" button just became disabled, shift focus to sibling "+"
+        if (isZero && triggerButton && triggerButton.getAttribute('data-action') === 'decrement') {
+          var parentContainer = triggerButton.closest('tr, li');
+          var siblingPlus = parentContainer && parentContainer.querySelector('button[data-action="increment"]');
+          if (siblingPlus) siblingPlus.focus();
+        }
+      }
+
+      function showToast(action, product) {
+        var isEntry = action === 'increment';
+        var title = isEntry ? 'Entrada registrada (+1)' : 'Saída registrada (-1)';
+        var accentIcon = isEntry
+          ? '<svg class="size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>'
+          : '<svg class="size-5 shrink-0 text-[#00ABE4]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 9h-1a1 1 0 0 0 0 2v3a1 1 0 0 0 1 1h1a1 1 0 1 0 0-2v-3a1 1 0 0 0-1-1m.01-3h-.01a1 1 0 0 0 0 2h.01a1 1 0 0 0 0-2"/></svg>';
+
+        if (toastTimer) {
+          window.clearTimeout(toastTimer);
+        }
+
+        toastRegion.innerHTML =
+          '<div class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-lg">' +
+            accentIcon +
+            '<div class="min-w-0 flex-1">' +
+              '<p class="text-sm font-semibold text-[#0F172A]">' + escapeHtml(title) + '</p>' +
+              '<p class="truncate text-xs text-[#64748B]">' + escapeHtml(product.name) + ' • Estoque atual: ' + product.quantity + ' un</p>' +
+            '</div>' +
+          '</div>';
+
+        toastTimer = window.setTimeout(function () {
+          toastRegion.innerHTML = '';
+        }, 3000);
+      }
+
+      function handleMovementClick(event) {
+        var button = event.target.closest('button[data-action]');
+        if (!button || button.disabled) return;
+
+        var action = button.getAttribute('data-action');
+        var productId = Number(button.getAttribute('data-product-id'));
+        var product = products.find(function (item) { return item.id === productId; });
+        if (!product) return;
+
+        if (action === 'increment') {
+          product.quantity += 1;
+        } else if (action === 'decrement') {
+          if (product.quantity <= 0) return;
+          product.quantity -= 1;
+        }
+
+        syncProductDom(product, button);
+        showToast(action, product);
+      }
+
+      renderInitialList();
+      desktopBody.addEventListener('click', handleMovementClick);
+      mobileList.addEventListener('click', handleMovementClick);
+    })();
+  </script>
+</body>
+</html>
