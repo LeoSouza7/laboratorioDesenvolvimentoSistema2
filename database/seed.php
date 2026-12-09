@@ -10,6 +10,8 @@
  * 2. Creates the default store "Mercearia São José".
  * 3. Creates the mandatory owner account admin@controle.com.br / Contr013.
  * 4. Creates the default product categories of the store.
+ * 5. Seeds initial sample products and current-month stock movements ONLY if
+ *    the default store has zero products (100% idempotent).
  */
 
 declare(strict_types=1);
@@ -21,6 +23,33 @@ const SEED_OWNER_NAME     = 'Administrador';
 const SEED_OWNER_EMAIL    = 'admin@controle.com.br';
 const SEED_OWNER_PASSWORD = 'Contr013';
 const SEED_CATEGORIES     = ['Mercearia', 'Bebidas', 'Limpeza', 'Higiene', 'Hortifruti'];
+
+/**
+ * Sample catalog seeded once when the default store has no products yet.
+ * Note: "Hortifruti" is intentionally left with 0 products so category deletion
+ * can be tested alongside protected categories (ON DELETE RESTRICT).
+ */
+const SEED_PRODUCTS = [
+    // Out of stock (0) — Semáforo: Zerado (excluded from Top 5 Parados)
+    ['name' => 'Azeite Extra Virgem — 500ml',          'category' => 'Mercearia', 'quantity' => 0,  'out' => [],          'in' => []],
+    ['name' => 'Fermento Químico — 100g',              'category' => 'Mercearia', 'quantity' => 0,  'out' => [2],         'in' => []],
+    ['name' => 'Sabão em Barra Neutro — 5 un',         'category' => 'Limpeza',   'quantity' => 0,  'out' => [1],         'in' => []],
+
+    // Low stock (1..5) — Semáforo: Estoque Baixo
+    ['name' => 'Leite Integral UHT — 1L',              'category' => 'Bebidas',   'quantity' => 2,  'out' => [6, 4, 2],   'in' => []],
+    ['name' => 'Papel Higiênico Folha Dupla — 4 rolos','category' => 'Higiene',   'quantity' => 3,  'out' => [],          'in' => []],
+    ['name' => 'Café Torrado e Moído — 500g',          'category' => 'Mercearia', 'quantity' => 4,  'out' => [5, 4],      'in' => []],
+    ['name' => 'Detergente Líquido Neutro — 500ml',    'category' => 'Limpeza',   'quantity' => 5,  'out' => [2, 1],      'in' => []],
+
+    // Normal stock (> 5) — Semáforo: Estoque Normal
+    ['name' => 'Arroz Tipo 1 — 5kg',                   'category' => 'Mercearia', 'quantity' => 28, 'out' => [10, 8, 6],  'in' => [12]],
+    ['name' => 'Feijão Carioca — 1kg',                 'category' => 'Mercearia', 'quantity' => 19, 'out' => [9, 6, 4],   'in' => [10]],
+    ['name' => 'Óleo de Soja — 900ml',                 'category' => 'Mercearia', 'quantity' => 15, 'out' => [7, 5, 3],   'in' => []],
+    ['name' => 'Açúcar Refinado — 1kg',                'category' => 'Mercearia', 'quantity' => 12, 'out' => [3, 2],      'in' => []],
+    ['name' => 'Gelatina Sabor Uva — 20g',             'category' => 'Mercearia', 'quantity' => 14, 'out' => [1],         'in' => []],
+    ['name' => 'Milho Verde em Lata — 200g',           'category' => 'Mercearia', 'quantity' => 11, 'out' => [1],         'in' => []],
+    ['name' => 'Palmito em Conserva — 300g',           'category' => 'Mercearia', 'quantity' => 8,  'out' => [],          'in' => []],
+];
 
 $isCli = PHP_SAPI === 'cli';
 
@@ -106,8 +135,10 @@ try {
             ':password_hash' => password_hash(SEED_OWNER_PASSWORD, PASSWORD_DEFAULT),
             ':role'          => 'owner',
         ]);
+        $ownerId = (int) $pdo->lastInsertId();
         seed_log('Usuário owner "' . SEED_OWNER_EMAIL . '" criado.');
     } else {
+        $ownerId = (int) $owner['id'];
         // Keep the activity credentials working: restore owner role/store and the default password if changed
         $pdo->prepare('UPDATE users SET store_id = :store_id, role = :role WHERE id = :id')
             ->execute([':store_id' => $storeId, ':role' => 'owner', ':id' => $owner['id']]);
@@ -132,6 +163,74 @@ try {
         $createdCategories += $categoryStmt->rowCount();
     }
     seed_log('Categorias padrão verificadas (' . $createdCategories . ' novas).');
+
+    // 5. Sample products and current-month movements (only when store catalog is empty)
+    $productCountStmt = $pdo->prepare('SELECT COUNT(*) FROM products WHERE store_id = :store_id');
+    $productCountStmt->execute([':store_id' => $storeId]);
+    $existingProducts = (int) $productCountStmt->fetchColumn();
+
+    if ($existingProducts === 0) {
+        $catMapStmt = $pdo->prepare('SELECT name, id FROM categories WHERE store_id = :store_id');
+        $catMapStmt->execute([':store_id' => $storeId]);
+        $categoryMap = $catMapStmt->fetchAll(PDO::FETCH_KEY_PAIR);
+
+        $insertProductStmt = $pdo->prepare(
+            'INSERT INTO products (store_id, category_id, name, quantity)
+             VALUES (:store_id, :category_id, :name, :quantity)'
+        );
+        $insertMovementStmt = $pdo->prepare(
+            'INSERT INTO stock_movements (store_id, product_id, user_id, type, quantity)
+             VALUES (:store_id, :product_id, :user_id, :type, :quantity)'
+        );
+
+        $createdProducts  = 0;
+        $createdMovements = 0;
+
+        foreach (SEED_PRODUCTS as $sample) {
+            $categoryId = $categoryMap[$sample['category']] ?? null;
+            if ($categoryId === null) {
+                continue;
+            }
+
+            $insertProductStmt->execute([
+                ':store_id'    => $storeId,
+                ':category_id' => (int) $categoryId,
+                ':name'        => $sample['name'],
+                ':quantity'    => $sample['quantity'],
+            ]);
+            $productId = (int) $pdo->lastInsertId();
+            $createdProducts++;
+
+            foreach ($sample['in'] as $inQty) {
+                $insertMovementStmt->execute([
+                    ':store_id'   => $storeId,
+                    ':product_id' => $productId,
+                    ':user_id'    => $ownerId,
+                    ':type'       => 'in',
+                    ':quantity'   => $inQty,
+                ]);
+                $createdMovements++;
+            }
+
+            foreach ($sample['out'] as $outQty) {
+                $insertMovementStmt->execute([
+                    ':store_id'   => $storeId,
+                    ':product_id' => $productId,
+                    ':user_id'    => $ownerId,
+                    ':type'       => 'out',
+                    ':quantity'   => $outQty,
+                ]);
+                $createdMovements++;
+            }
+        }
+
+        seed_log(
+            'Catálogo inicial populado: ' . $createdProducts . ' produtos e '
+            . $createdMovements . ' movimentações de exemplo no mês atual.'
+        );
+    } else {
+        seed_log('Catálogo da loja já possui ' . $existingProducts . ' produto(s) — exemplo inicial ignorado.');
+    }
 
     $pdo->commit();
 

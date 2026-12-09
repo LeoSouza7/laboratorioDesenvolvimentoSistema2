@@ -75,7 +75,9 @@ CREATE TABLE IF NOT EXISTS `products` (
     ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_products_category`
     FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`)
-    ON DELETE RESTRICT ON UPDATE CASCADE
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `chk_products_quantity`
+    CHECK (`quantity` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
@@ -89,11 +91,11 @@ CREATE TABLE IF NOT EXISTS `stock_movements` (
   `product_id` INT UNSIGNED    NOT NULL,
   `user_id`    INT UNSIGNED    NULL,
   `type`       ENUM('in', 'out') NOT NULL,
-  `quantity`   INT UNSIGNED    NOT NULL,
+  `quantity`   INT UNSIGNED    NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  KEY `idx_movements_store_type_date` (`store_id`, `type`, `created_at`),
-  KEY `idx_movements_product_date` (`product_id`, `created_at`),
+  KEY `idx_movements_ranking` (`store_id`, `type`, `created_at`, `product_id`, `quantity`),
+  KEY `idx_movements_product_type_date` (`product_id`, `type`, `created_at`, `quantity`),
   KEY `idx_movements_user` (`user_id`),
   CONSTRAINT `fk_movements_store`
     FOREIGN KEY (`store_id`) REFERENCES `stores` (`id`)
@@ -103,5 +105,7 @@ CREATE TABLE IF NOT EXISTS `stock_movements` (
     ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_movements_user`
     FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
-    ON DELETE SET NULL ON UPDATE CASCADE
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `chk_movements_quantity`
+    CHECK (`quantity` >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
