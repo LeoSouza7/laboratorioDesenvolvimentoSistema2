@@ -1,129 +1,23 @@
-<!DOCTYPE html>
-<html lang="pt-BR" data-theme="light">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Estoque e Movimentação Rápida | KLOP</title>
-  <meta name="description" content="KLOP — Lista de produtos com semáforo de estoque e movimentação rápida em um clique." />
+<?php
+/**
+ * KLOP — Estoque e Movimentação Rápida (owner / manager / attendant).
+ * Atendentes visualizam apenas a lista com botões "+" e "-" (sem "+ Novo Produto").
+ */
 
-  <!-- Font: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+declare(strict_types=1);
 
-  <!-- FlyonUI (precompiled component CSS via CDN) -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flyonui@2/flyonui.min.css" />
+require_once __DIR__ . '/includes/layout.php';
 
-  <!-- Tailwind CSS v4 (browser build, no compilation step required) -->
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+$user = require_auth();
+$activePage = 'products';
+$pageTitle = 'Estoque e Movimentação Rápida';
+$pageDescription = 'KLOP — Lista de produtos com semáforo de estoque e movimentação rápida em um clique.';
+$canCreateProduct = user_can('create_product', $user);
+$flashMessages = get_flash_messages();
 
-  <style type="text/tailwindcss">
-    @theme {
-      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    }
-  </style>
-
-  <style>
-    /* Map FlyonUI theme tokens to the KLOP official palette */
-    html[data-theme="light"] {
-      --color-primary: #00ABE4;
-      /* Dark text on the primary color keeps WCAG AA contrast (6.7:1) */
-      --color-primary-content: #0F172A;
-      --color-base-100: #FFFFFF;
-      --color-base-200: #E9F1FA;
-      --color-base-content: #0F172A;
-    }
-
-    body {
-      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    }
-
-    /* Respect users who prefer reduced motion */
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        transition-duration: 0.01ms !important;
-        animation-duration: 0.01ms !important;
-      }
-    }
-  </style>
-</head>
-
-<body class="min-h-screen bg-[#E9F1FA] text-[#0F172A] antialiased">
-
-  <!-- Skip link: first Tab stop for keyboard users -->
-  <a href="#main-content"
-     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#0F172A] focus:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
-    Pular para o conteúdo principal
-  </a>
-
-  <!-- ===================================================== -->
-  <!-- DESKTOP SIDEBAR (>= 1024px)                           -->
-  <!-- ===================================================== -->
-  <aside id="app-sidebar"
-         class="hidden lg:flex fixed inset-y-0 left-0 z-40 w-[240px] flex-col border-r border-slate-200 bg-white"
-         aria-label="Menu lateral">
-    <div class="px-6 pt-8 pb-6">
-      <a href="dashboard.html"
-         class="inline-block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
-         aria-label="KLOP — ir para o Dashboard">
-        <span class="block text-4xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
-      </a>
-      <p class="mt-1 text-sm text-[#64748B]">Mercearia São José</p>
-    </div>
-
-    <nav class="flex-1 px-4" aria-label="Navegação principal">
-      <ul class="flex flex-col gap-1">
-        <li>
-          <a href="dashboard.html"
-             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
-            <!-- Icon: layout dashboard -->
-            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
-            Dashboard
-          </a>
-        </li>
-        <li>
-          <a href="products.html" aria-current="page"
-             class="relative flex min-h-11 items-center gap-3 rounded-lg bg-[#E0F4FC] px-3 py-2.5 font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] before:absolute before:-left-4 before:top-1 before:bottom-1 before:w-1 before:rounded-r before:bg-[#00ABE4]">
-            <!-- Icon: package -->
-            <svg class="size-5 shrink-0 text-[#0F172A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
-            Estoque
-          </a>
-        </li>
-        <li>
-          <a href="settings.html"
-             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
-            <!-- Icon: building store -->
-            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
-            Gestão da Loja
-          </a>
-        </li>
-      </ul>
-    </nav>
-
-    <div class="border-t border-slate-200 p-4">
-      <button type="button" data-logout
-              class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
-        <!-- Icon: logout -->
-        <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
-        Sair
-      </button>
-    </div>
-  </aside>
-
-  <!-- ===================================================== -->
-  <!-- MOBILE / TABLET TOP BAR (< 1024px)                    -->
-  <!-- ===================================================== -->
-  <header id="mobile-topbar"
-          class="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
-    <a href="dashboard.html"
-       class="flex min-h-11 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
-       aria-label="KLOP, Mercearia São José — ir para o Dashboard">
-      <span class="text-2xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
-      <span class="h-5 w-px bg-slate-300" aria-hidden="true"></span>
-      <span class="text-sm font-medium text-[#64748B]" aria-hidden="true">Mercearia São José</span>
-    </a>
-  </header>
-
+require __DIR__ . '/includes/partials/head.php';
+require __DIR__ . '/includes/partials/app-nav.php';
+?>
   <!-- ===================================================== -->
   <!-- MAIN CONTENT                                          -->
   <!-- ===================================================== -->
@@ -138,13 +32,15 @@
           <p class="mt-1 text-sm text-[#64748B]">Ajuste as quantidades em um clique</p>
         </div>
 
+<?php if ($canCreateProduct): ?>
         <div class="flex flex-col gap-3 sm:flex-row">
-          <a href="product-new.html"
+          <a href="product-new.php"
              class="btn btn-primary min-h-11 h-auto rounded-lg border-[#00ABE4] bg-[#00ABE4] px-5 text-base font-semibold text-[#0F172A] shadow-sm hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
             <span aria-hidden="true" class="text-lg leading-none">+</span>
             Novo Produto
           </a>
         </div>
+<?php endif; ?>
       </header>
 
       <!-- Active status filter banner (shown only when arriving from Dashboard traffic-light cards) -->
@@ -154,7 +50,7 @@
           Exibindo apenas produtos com status:
           <strong id="status-filter-label" class="font-semibold text-[#0F172A]"></strong>
         </p>
-        <a href="products.html"
+        <a href="products.php"
            class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-[#0F172A] underline decoration-[#00ABE4] decoration-2 underline-offset-4 hover:bg-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
           Ver todos
         </a>
@@ -209,67 +105,15 @@
   <!-- Toast feedback region (top-right on desktop, above bottom bar on mobile) -->
   <div id="toast-region"
        aria-live="polite" aria-atomic="true"
-       class="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:items-end lg:top-6 lg:bottom-auto">
-  </div>
+       class="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:items-end lg:top-6 lg:bottom-auto"><?= render_flash_toasts($flashMessages) ?></div>
 
-  <!-- ===================================================== -->
-  <!-- MOBILE / TABLET BOTTOM NAVIGATION (< 1024px)          -->
-  <!-- Placed after <main> so Tab order stays logical        -->
-  <!-- ===================================================== -->
-  <nav id="bottom-nav"
-       class="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_8px_rgba(15,23,42,0.06)]"
-       aria-label="Navegação principal">
-    <ul class="mx-auto grid max-w-lg grid-cols-4">
-      <li>
-        <a href="dashboard.html"
-           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
-          <span class="flex h-8 w-14 items-center justify-center rounded-full">
-            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
-          </span>
-          Dashboard
-        </a>
-      </li>
-      <li>
-        <a href="products.html" aria-current="page"
-           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
-          <span class="flex h-8 w-14 items-center justify-center rounded-full bg-[#E0F4FC]">
-            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
-          </span>
-          Estoque
-        </a>
-      </li>
-      <li>
-        <a href="settings.html" aria-label="Loja — Gestão da Loja"
-           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
-          <span class="flex h-8 w-14 items-center justify-center rounded-full">
-            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
-          </span>
-          Loja
-        </a>
-      </li>
-      <li>
-        <button type="button" data-logout
-                class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4] cursor-pointer">
-          <span class="flex h-8 w-14 items-center justify-center rounded-full">
-            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
-          </span>
-          Sair
-        </button>
-      </li>
-    </ul>
-  </nav>
 
-  <!-- FlyonUI interactive components (loaded for future use; no build step) -->
-  <script src="https://cdn.jsdelivr.net/npm/flyonui@2/dist/index.js" defer></script>
+<?php
+require __DIR__ . '/includes/partials/bottom-nav.php';
+require __DIR__ . '/includes/partials/footer-scripts.php';
+?>
 
   <script>
-    // Logout: no back-end yet, so simply return to the login screen
-    document.querySelectorAll('[data-logout]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        window.location.href = 'login.html';
-      });
-    });
-
     // Inventory quick movement prototype (no back-end yet)
     (function () {
       var products = [
