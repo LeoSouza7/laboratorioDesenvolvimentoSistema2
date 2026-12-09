@@ -1,8 +1,12 @@
 <?php
 /**
- * KLOP — Estoque e Movimentação Rápida (owner / manager / attendant).
- * Conectado ao banco `controle`: listagem real, filtro ?status=out|low|normal
- * e movimentação rápida (+1 / -1 / Desfazer) via api/stock-movement.php.
+ * KLOP — Estoque e Movimentação Rápida (página inicial do CRUD de Produtos).
+ *
+ * - Acessível por owner, manager e attendant.
+ * - Clicar no produto abre os detalhes (`product-show.php?id=...`).
+ * - Botão "+ Novo Produto" (`product-new.php`) e ícones de Editar/Deletar visíveis apenas para owner e manager.
+ * - Movimentação rápida (+1 / -1 / Desfazer) via `api/stock-movement.php` (PDO transacional + CSRF).
+ * - Exclusão segura via POST + CSRF + PRG + modal `<dialog>` acessível.
  */
 
 declare(strict_types=1);
@@ -10,7 +14,62 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/layout.php';
 
 $user = require_auth();
-$canCreateProduct = user_can('create_product', $user);
+$canManageProducts = user_can('create_product', $user);
+
+// Handle product deletion (POST + CSRF + PRG — owner & manager only)
+if (is_post()) {
+    if (!verify_csrf()) {
+        flash('error', 'Sessão do formulário expirada. Tente novamente.');
+        redirect('products.php');
+    }
+
+    $action = (string) ($_POST['action'] ?? '');
+
+    if ($action === 'delete') {
+        if (!$canManageProducts) {
+            flash('error', 'Você não tem permissão para excluir produtos.');
+            redirect('products.php');
+        }
+
+        $productId = (int) ($_POST['product_id'] ?? 0);
+        if ($productId <= 0) {
+            flash('error', 'Produto inválido.');
+            redirect('products.php');
+        }
+
+        $targetStmt = db()->prepare(
+            'SELECT id, name FROM products WHERE id = :id AND store_id = :store_id LIMIT 1'
+        );
+        $targetStmt->execute([
+            ':id'       => $productId,
+            ':store_id' => $user['store_id'],
+        ]);
+        $targetProduct = $targetStmt->fetch();
+
+        if ($targetProduct === false) {
+            flash('error', 'Produto não encontrado nesta loja.');
+            redirect('products.php');
+        }
+
+        try {
+            db()->prepare(
+                'DELETE FROM products WHERE id = :id AND store_id = :store_id LIMIT 1'
+            )->execute([
+                ':id'       => $productId,
+                ':store_id' => $user['store_id'],
+            ]);
+
+            flash('success', 'Produto "' . (string) $targetProduct['name'] . '" excluído com sucesso!');
+        } catch (PDOException $exception) {
+            error_log('[KLOP] Failed to delete product: ' . $exception->getMessage());
+            flash('error', 'Não foi possível excluir o produto. Tente novamente.');
+        }
+
+        redirect('products.php');
+    }
+
+    redirect('products.php');
+}
 
 $statusFilterLabels = [
     'out'    => 'Zerados (0)',
@@ -26,11 +85,18 @@ $totalStmt = db()->prepare('SELECT COUNT(*) FROM products WHERE store_id = :stor
 $totalStmt->execute([':store_id' => $user['store_id']]);
 $totalStoreProducts = (int) $totalStmt->fetchColumn();
 
-$sql = 'SELECT p.id, p.name, c.name AS category, p.quantity
+$sql = 'SELECT p.id,
+               p.name,
+               c.name AS category,
+               p.quantity,
+               COUNT(sm.id) AS movement_count
           FROM products p
           INNER JOIN categories c
             ON c.id = p.category_id
            AND c.store_id = p.store_id
+          LEFT JOIN stock_movements sm
+            ON sm.product_id = p.id
+           AND sm.store_id = p.store_id
          WHERE p.store_id = :store_id';
 
 if ($statusFilter === 'out') {
@@ -41,16 +107,18 @@ if ($statusFilter === 'out') {
     $sql .= ' AND p.quantity > 5';
 }
 
-$sql .= ' ORDER BY p.name ASC';
+$sql .= ' GROUP BY p.id, p.name, c.name, p.quantity
+          ORDER BY p.name ASC';
 
 $prodStmt = db()->prepare($sql);
 $prodStmt->execute([':store_id' => $user['store_id']]);
 $storeProducts = array_map(
     static fn (array $row): array => [
-        'id'       => (int) $row['id'],
-        'name'     => (string) $row['name'],
-        'category' => (string) $row['category'],
-        'quantity' => (int) $row['quantity'],
+        'id'            => (int) $row['id'],
+        'name'          => (string) $row['name'],
+        'category'      => (string) $row['category'],
+        'quantity'      => (int) $row['quantity'],
+        'movementCount' => (int) $row['movement_count'],
     ],
     $prodStmt->fetchAll()
 );
@@ -74,10 +142,10 @@ require __DIR__ . '/includes/partials/app-nav.php';
       <header class="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between lg:mb-8">
         <div>
           <h1 class="text-2xl font-bold leading-tight tracking-tight text-[#0F172A]">Estoque e Movimentação Rápida</h1>
-          <p class="mt-1 text-sm text-[#64748B]">Ajuste as quantidades em um clique</p>
+          <p class="mt-1 text-sm text-[#64748B]">Ajuste as quantidades em um clique ou clique no produto para ver detalhes</p>
         </div>
 
-<?php if ($canCreateProduct): ?>
+<?php if ($canManageProducts): ?>
         <div class="flex flex-col gap-3 sm:flex-row">
           <a href="product-new.php"
              class="btn btn-primary min-h-11 h-auto rounded-lg border-[#00ABE4] bg-[#00ABE4] px-5 text-base font-semibold text-[#0F172A] shadow-sm hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
@@ -126,11 +194,14 @@ require __DIR__ . '/includes/partials/app-nav.php';
           <table class="w-full border-collapse text-left">
             <thead>
               <tr class="border-b border-slate-200 bg-slate-50/60">
-                <th scope="col" class="px-6 py-4 text-sm font-medium text-[#64748B]">Status</th>
-                <th scope="col" class="px-6 py-4 text-sm font-medium text-[#64748B]">Produto</th>
-                <th scope="col" class="px-6 py-4 text-sm font-medium text-[#64748B]">Categoria</th>
-                <th scope="col" class="px-6 py-4 text-right text-sm font-medium text-[#64748B]">Quantidade</th>
-                <th scope="col" class="px-6 py-4 text-right text-sm font-medium text-[#64748B]">Movimentação</th>
+                <th scope="col" class="px-5 py-4 text-sm font-medium text-[#64748B]">Status</th>
+                <th scope="col" class="px-5 py-4 text-sm font-medium text-[#64748B]">Produto</th>
+                <th scope="col" class="px-5 py-4 text-sm font-medium text-[#64748B]">Categoria</th>
+                <th scope="col" class="px-5 py-4 text-right text-sm font-medium text-[#64748B]">Quantidade</th>
+                <th scope="col" class="px-5 py-4 text-right text-sm font-medium text-[#64748B]">Movimentação</th>
+<?php if ($canManageProducts): ?>
+                <th scope="col" class="px-5 py-4 text-right text-sm font-medium text-[#64748B]">Ações</th>
+<?php endif; ?>
               </tr>
             </thead>
             <tbody id="desktop-product-rows" class="divide-y divide-slate-200">
@@ -147,6 +218,38 @@ require __DIR__ . '/includes/partials/app-nav.php';
     </div>
   </main>
 
+<?php if ($canManageProducts): ?>
+  <!-- Accessible confirmation modal for deleting a product -->
+  <dialog id="delete-product-dialog"
+          aria-labelledby="delete-product-title"
+          class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-0 text-[#0F172A] shadow-xl backdrop:bg-slate-900/40">
+    <div class="p-6">
+      <h2 id="delete-product-title" class="text-lg font-bold text-[#0F172A]">Excluir produto</h2>
+      <p class="mt-2 text-sm text-[#64748B]">
+        Tem certeza que deseja excluir o produto <strong id="delete-product-name" class="font-semibold text-[#0F172A]"></strong>? Esta ação não pode ser desfeita.
+      </p>
+      <p id="delete-product-movements-warning"
+         class="mt-3 hidden rounded-lg border border-[#D97706]/30 bg-[#FEF3C7] px-3.5 py-2.5 text-xs font-medium text-[#92400E]">
+      </p>
+
+      <form id="delete-product-form" action="products.php" method="post" class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="delete" />
+        <input type="hidden" name="product_id" id="delete-product-id" value="" />
+
+        <button type="button" id="delete-product-cancel"
+                class="btn btn-outline min-h-11 h-auto rounded-lg border-slate-300 bg-white px-5 text-base font-medium text-[#0F172A] hover:border-slate-400 hover:bg-slate-50 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer">
+          Cancelar
+        </button>
+        <button type="submit"
+                class="btn min-h-11 h-auto rounded-lg border-[#DC2626] bg-[#DC2626] px-5 text-base font-semibold text-white shadow-sm hover:border-[#B91C1C] hover:bg-[#B91C1C] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer">
+          Confirmar exclusão
+        </button>
+      </form>
+    </div>
+  </dialog>
+<?php endif; ?>
+
   <!-- Toast feedback region (top-right on desktop, above bottom bar on mobile) -->
   <div id="toast-region"
        aria-live="polite" aria-atomic="true"
@@ -159,12 +262,12 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 ?>
 
   <script>
-    // Inventory quick movement: real MySQL data + transactional fetch() API (+1 / -1 / Undo)
+    // Inventory quick movement + CRUD actions: real MySQL data & transactional fetch() API
     (function () {
       var products = <?= json_encode($storeProducts, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
       var totalStoreProducts = <?= $totalStoreProducts ?>;
       var activeStatusFilter = <?= json_encode($statusFilter, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-      var canCreateProduct = <?= $canCreateProduct ? 'true' : 'false' ?>;
+      var canManageProducts = <?= $canManageProducts ? 'true' : 'false' ?>;
       var CSRF_TOKEN = <?= json_encode(csrf_token(), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
       var MOVEMENT_API_URL = 'api/stock-movement.php';
 
@@ -191,6 +294,8 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 
       var ICON_MINUS = '<svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>';
       var ICON_PLUS = '<svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
+      var ICON_EDIT = '<svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4"/><path d="M13.5 6.5l4 4"/></svg>';
+      var ICON_TRASH = '<svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/></svg>';
       var ICON_ERROR = '<svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>';
       var ICON_SUCCESS = '<svg class="mt-0.5 size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>';
       var ICON_INFO = '<svg class="mt-0.5 size-5 shrink-0 text-[#00ABE4]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 9h-1a1 1 0 0 0 0 2v3a1 1 0 0 0 1 1h1a1 1 0 1 0 0-2v-3a1 1 0 0 0-1-1m.01-3h-.01a1 1 0 0 0 0 2h.01a1 1 0 0 0 0-2"/></svg>';
@@ -204,6 +309,13 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       var toastRegion = document.getElementById('toast-region');
       var searchInput = document.getElementById('product-search');
       var clearSearchButton = document.getElementById('clear-search');
+
+      var deleteDialog = document.getElementById('delete-product-dialog');
+      var deleteDialogName = document.getElementById('delete-product-name');
+      var deleteDialogId = document.getElementById('delete-product-id');
+      var deleteDialogWarning = document.getElementById('delete-product-movements-warning');
+      var deleteDialogCancel = document.getElementById('delete-product-cancel');
+      var lastDeleteTrigger = null;
 
       var lastActionTimestamp = {};
       var inFlightProducts = {};
@@ -259,21 +371,40 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
             escapeHtml(STATUS_CONFIG[activeStatusFilter].filterLabel) + '</strong> no momento.';
         }
         if (totalStoreProducts === 0) {
-          return canCreateProduct
+          return canManageProducts
             ? 'Nenhum produto cadastrado na loja ainda. <a href="product-new.php" class="font-semibold text-[#0F172A] underline decoration-[#00ABE4] decoration-2 underline-offset-4">Cadastrar primeiro produto</a>.'
             : 'Nenhum produto cadastrado na loja ainda.';
         }
         return 'Nenhum produto encontrado.';
       }
 
+      function buildIconActionsHtml(product, safeName) {
+        if (!canManageProducts) return '';
+        return (
+          '<a href="product-edit.php?id=' + product.id + '"' +
+            ' aria-label="Editar produto ' + safeName + '"' +
+            ' title="Editar produto"' +
+            ' class="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:bg-[#E0F4FC] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">' +
+            ICON_EDIT +
+          '</a>' +
+          '<button type="button" data-delete-product="' + product.id + '"' +
+            ' aria-label="Excluir produto ' + safeName + '"' +
+            ' title="Excluir produto"' +
+            ' class="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:bg-[#FEE2E2] hover:text-[#B91C1C] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">' +
+            ICON_TRASH +
+          '</button>'
+        );
+      }
+
       // Render desktop table & mobile cards (movement clicks update DOM nodes in place to preserve focus)
       function renderList() {
         var visibleProducts = getFilteredProducts();
+        var colSpan = canManageProducts ? 6 : 5;
 
         if (!visibleProducts.length) {
           var emptyHtml = buildEmptyStateMessage();
           desktopBody.innerHTML =
-            '<tr><td colspan="5" class="px-6 py-10 text-center text-sm text-[#64748B]">' + emptyHtml + '</td></tr>';
+            '<tr><td colspan="' + colSpan + '" class="px-6 py-10 text-center text-sm text-[#64748B]">' + emptyHtml + '</td></tr>';
           mobileList.innerHTML =
             '<li class="card rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-[#64748B] shadow-sm">' + emptyHtml + '</li>';
           return;
@@ -288,6 +419,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
           var safeName = escapeHtml(product.name);
           var safeCategory = escapeHtml(product.category);
           var badgeHtml = buildBadgeHtml(product.quantity);
+          var iconActionsHtml = buildIconActionsHtml(product, safeName);
 
           var minusBaseClasses =
             'inline-flex min-h-11 min-w-11 touch-manipulation select-none items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-[#0F172A] transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate-300 disabled:hover:bg-slate-50 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer';
@@ -298,13 +430,18 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
           // Desktop table row
           desktopHtml +=
             '<tr data-product-id="' + product.id + '" class="transition-colors hover:bg-slate-50/70">' +
-              '<td class="px-6 py-4 whitespace-nowrap" data-badge-slot>' + badgeHtml + '</td>' +
-              '<td class="px-6 py-4 text-base font-semibold text-[#0F172A]">' + safeName + '</td>' +
-              '<td class="px-6 py-4 text-sm text-[#64748B]">' + safeCategory + '</td>' +
-              '<td class="px-6 py-4 text-right whitespace-nowrap select-none">' +
+              '<td class="px-5 py-4 whitespace-nowrap" data-badge-slot>' + badgeHtml + '</td>' +
+              '<td class="px-5 py-4">' +
+                '<a href="product-show.php?id=' + product.id + '"' +
+                  ' class="inline-block rounded text-base font-semibold text-[#0F172A] transition-colors hover:text-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">' +
+                  safeName +
+                '</a>' +
+              '</td>' +
+              '<td class="px-5 py-4 text-sm text-[#64748B]">' + safeCategory + '</td>' +
+              '<td class="px-5 py-4 text-right whitespace-nowrap select-none">' +
                 '<span data-quantity-value class="text-lg font-bold tabular-nums ' + qtyColorClass + '">' + product.quantity + '</span>' +
               '</td>' +
-              '<td class="px-6 py-4 whitespace-nowrap">' +
+              '<td class="px-5 py-4 whitespace-nowrap">' +
                 '<div class="flex items-center justify-end gap-2">' +
                   '<button type="button" data-action="decrement" data-product-id="' + product.id + '"' +
                     (isZero ? ' disabled' : '') +
@@ -315,29 +452,41 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
                     ' class="size-11 ' + plusBaseClasses + '">' + ICON_PLUS + '</button>' +
                 '</div>' +
               '</td>' +
+              (canManageProducts
+                ? '<td class="px-5 py-4 whitespace-nowrap">' +
+                    '<div class="flex items-center justify-end gap-1">' + iconActionsHtml + '</div>' +
+                  '</td>'
+                : '') +
             '</tr>';
 
-          // Mobile stacked card
+          // Mobile stacked card (two clean bands to prevent accidental taps)
           mobileHtml +=
             '<li data-product-id="' + product.id + '" class="card rounded-xl border border-slate-200 bg-white shadow-sm">' +
               '<div class="card-body p-4">' +
-                '<div class="flex items-center justify-between gap-2">' +
-                  '<div data-badge-slot>' + badgeHtml + '</div>' +
-                  '<span class="text-sm text-[#64748B]">' + safeCategory + '</span>' +
+                // Top band: clickable product name + category on the left, subtle icon-only Edit/Delete on the top-right
+                '<div class="flex items-start justify-between gap-2">' +
+                  '<a href="product-show.php?id=' + product.id + '"' +
+                    ' class="group min-w-0 flex-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">' +
+                    '<h3 class="truncate text-base font-semibold text-[#0F172A] transition-colors group-hover:text-[#0098CC]">' + safeName + '</h3>' +
+                    '<p class="mt-0.5 text-xs text-[#64748B]">' + safeCategory + '</p>' +
+                  '</a>' +
+                  (canManageProducts
+                    ? '<div class="flex shrink-0 items-center gap-0.5 -mr-1.5 -mt-1">' + iconActionsHtml + '</div>'
+                    : '') +
                 '</div>' +
-                '<h3 class="mt-2 text-base font-semibold text-[#0F172A]">' + safeName + '</h3>' +
-                '<div class="mt-4 flex items-center justify-between gap-4 border-t border-slate-100 pt-3">' +
-                  '<button type="button" data-action="decrement" data-product-id="' + product.id + '"' +
-                    (isZero ? ' disabled' : '') +
-                    ' aria-label="Remover 1 unidade de ' + safeName + '"' +
-                    ' class="size-12 ' + minusBaseClasses + '">' + ICON_MINUS + '</button>' +
-                  '<div class="flex flex-col items-center select-none">' +
-                    '<span data-quantity-value class="text-2xl font-bold leading-none tabular-nums ' + qtyColorClass + '">' + product.quantity + '</span>' +
-                    '<span class="mt-1 text-xs text-[#64748B]">em estoque</span>' +
+                // Bottom band: traffic light badge on the left, "- [qty] +" controls on the right
+                '<div class="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">' +
+                  '<div data-badge-slot class="shrink-0">' + badgeHtml + '</div>' +
+                  '<div class="flex items-center gap-2.5">' +
+                    '<button type="button" data-action="decrement" data-product-id="' + product.id + '"' +
+                      (isZero ? ' disabled' : '') +
+                      ' aria-label="Remover 1 unidade de ' + safeName + '"' +
+                      ' class="size-11 ' + minusBaseClasses + '">' + ICON_MINUS + '</button>' +
+                    '<span data-quantity-value class="min-w-[2.25rem] text-center text-xl font-bold leading-none tabular-nums select-none ' + qtyColorClass + '">' + product.quantity + '</span>' +
+                    '<button type="button" data-action="increment" data-product-id="' + product.id + '"' +
+                      ' aria-label="Adicionar 1 unidade de ' + safeName + '"' +
+                      ' class="size-11 ' + plusBaseClasses + '">' + ICON_PLUS + '</button>' +
                   '</div>' +
-                  '<button type="button" data-action="increment" data-product-id="' + product.id + '"' +
-                    ' aria-label="Adicionar 1 unidade de ' + safeName + '"' +
-                    ' class="size-12 ' + plusBaseClasses + '">' + ICON_PLUS + '</button>' +
                 '</div>' +
               '</div>' +
             '</li>';
@@ -392,6 +541,45 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
           return response.json().catch(function () { return { ok: false, error: 'Resposta inválida do servidor.' }; }).then(function (data) {
             return { status: response.status, data: data };
           });
+        });
+      }
+
+      // =====================================================
+      // DELETE CONFIRMATION MODAL (OWNER / MANAGER)
+      // =====================================================
+      function openDeleteModal(product, triggerButton) {
+        if (!deleteDialog || !product) return;
+        lastDeleteTrigger = triggerButton;
+        deleteDialogId.value = String(product.id);
+        deleteDialogName.textContent = product.name;
+
+        if (product.movementCount > 0) {
+          var unit = product.movementCount === 1 ? 'movimentação registrada' : 'movimentações registradas';
+          deleteDialogWarning.textContent =
+            'Atenção: este produto possui ' + product.movementCount + ' ' + unit + ' no histórico, que também serão removidas.';
+          deleteDialogWarning.classList.remove('hidden');
+        } else {
+          deleteDialogWarning.textContent = '';
+          deleteDialogWarning.classList.add('hidden');
+        }
+
+        deleteDialog.showModal();
+      }
+
+      if (deleteDialog && deleteDialogCancel) {
+        deleteDialogCancel.addEventListener('click', function () {
+          deleteDialog.close();
+        });
+        deleteDialog.addEventListener('click', function (event) {
+          if (event.target === deleteDialog) {
+            deleteDialog.close();
+          }
+        });
+        deleteDialog.addEventListener('close', function () {
+          if (lastDeleteTrigger) {
+            lastDeleteTrigger.focus();
+            lastDeleteTrigger = null;
+          }
         });
       }
 
@@ -470,6 +658,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
           }
 
           product.quantity = Number(result.data.quantity);
+          if (product.movementCount > 0) product.movementCount -= 1;
           lastMovement = null;
           syncProductDom(product, null);
           showToast({
@@ -491,9 +680,17 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       });
 
       // =====================================================
-      // 1, 2 & 3. MOVEMENT GUARDS (COOLDOWN, KEY REPEAT, DBLCLICK)
+      // 1, 2 & 3. MOVEMENT GUARDS + DELETE TRIGGER
       // =====================================================
-      function handleMovementClick(event) {
+      function handleListClick(event) {
+        var deleteBtn = event.target.closest('button[data-delete-product]');
+        if (deleteBtn) {
+          var delId = Number(deleteBtn.getAttribute('data-delete-product'));
+          var targetProduct = products.find(function (item) { return item.id === delId; });
+          if (targetProduct) openDeleteModal(targetProduct, deleteBtn);
+          return;
+        }
+
         var button = event.target.closest('button[data-action]');
         if (!button || button.disabled) return;
 
@@ -538,6 +735,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 
           var previousQuantity = Number(result.data.previous_quantity);
           product.quantity = Number(result.data.quantity);
+          product.movementCount = (product.movementCount || 0) + 1;
 
           lastMovement = {
             movementId: Number(result.data.movement_id),
@@ -587,8 +785,8 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         }
       }
 
-      desktopBody.addEventListener('click', handleMovementClick);
-      mobileList.addEventListener('click', handleMovementClick);
+      desktopBody.addEventListener('click', handleListClick);
+      mobileList.addEventListener('click', handleListClick);
       desktopBody.addEventListener('keydown', handleMovementKeydown);
       mobileList.addEventListener('keydown', handleMovementKeydown);
       desktopBody.addEventListener('dblclick', handleMovementDblclick);

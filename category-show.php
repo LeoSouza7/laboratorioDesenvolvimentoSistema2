@@ -193,10 +193,11 @@ require __DIR__ . '/includes/partials/app-nav.php';
     $qty = (int) $prod['quantity'];
 ?>
               <li class="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div class="min-w-0">
-                  <p class="truncate text-base font-semibold text-[#0F172A]"><?= e($prod['name']) ?></p>
+                <a href="product-show.php?id=<?= (int) $prod['id'] ?>"
+                   class="group min-w-0 flex-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
+                  <p class="truncate text-base font-semibold text-[#0F172A] transition-colors group-hover:text-[#0098CC]"><?= e($prod['name']) ?></p>
                   <div class="mt-1"><?= render_stock_badge($qty) ?></div>
-                </div>
+                </a>
                 <span class="shrink-0 text-lg font-bold tabular-nums <?= $qty === 0 ? 'text-[#B91C1C]' : 'text-[#0F172A]' ?>">
                   <?= $qty ?> <span class="text-sm font-normal text-[#64748B]">un</span>
                 </span>
