@@ -245,12 +245,40 @@ Destaque = **fundo `#E0F4FC`** + **texto `#0F172A` seminegrito** + **barra verti
 
 | Rótulo (Sidebar) | Rótulo (Bottom Nav) | Arquivo | Ícone Tabler | Permissão |
 | :--- | :--- | :--- | :--- | :--- |
-| Dashboard | Dashboard | `dashboard.html` | `layout-dashboard` | `owner`, `manager` |
-| Estoque | Estoque | `products.html` | `package` | todos |
-| Gestão da Loja | Loja | `settings.html` | `building-store` | `owner`, `manager` |
-| Sair (botão `data-logout`) | Sair | → `login.html` | `logout` | todos |
+| Dashboard | Dashboard | `dashboard.php` | `layout-dashboard` | `owner`, `manager` |
+| Estoque | Estoque | `products.php` | `package` | todos |
+| Gestão da Loja | Loja | `settings.php` | `building-store` | `owner`, `manager` |
+| Sair (formulário `POST`) | Sair | `POST logout.php` (com CSRF) | `logout` | todos |
 
-> Para mover o destaque em outras páginas, aplique as classes do **8.2** e `aria-current="page"` no link da página atual e as classes do **8.3** em todos os demais.
+> Para mover o destaque em outras páginas, aplique as classes do **8.2** e `aria-current="page"` no link da página atual e as classes do **8.3** em todos os demais. Todas as telas protegidas reutilizam [`includes/partials/app-nav.php`](includes/partials/app-nav.php) e [`includes/partials/bottom-nav.php`](includes/partials/bottom-nav.php).
+
+### 8.5 Bloco do usuário logado e botão Sair via `POST` (Sidebar — Desktop)
+Fica no rodapé da Sidebar (`border-t border-slate-200 p-4`), exibindo avatar circular com iniciais (`bg-[#E0F4FC] text-[#0F172A]`), nome completo (com `truncate` e `title`) e perfil (`Proprietário`, `Gerente` ou `Atendente`), seguido do formulário `POST` para `logout.php` com token CSRF:
+
+```html
+<div class="border-t border-slate-200 p-4">
+  <div id="sidebar-user" class="mb-2 flex items-center gap-3 px-3 py-2">
+    <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E0F4FC] text-sm font-bold text-[#0F172A]" aria-hidden="true">AD</span>
+    <div class="min-w-0">
+      <p class="truncate text-sm font-semibold text-[#0F172A]" title="Administrador">
+        <span class="sr-only">Usuário conectado: </span>Administrador
+      </p>
+      <p class="truncate text-xs text-[#64748B]">
+        <span class="sr-only">Perfil: </span>Proprietário
+      </p>
+    </div>
+  </div>
+
+  <form method="post" action="logout.php">
+    <input type="hidden" name="_csrf_token" value="..." />
+    <button type="submit" data-logout
+            class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
+      <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" ...>...</svg>
+      Sair
+    </button>
+  </form>
+</div>
+```
 
 ---
 
@@ -261,13 +289,15 @@ Destaque = **fundo `#E0F4FC`** + **texto `#0F172A` seminegrito** + **barra verti
 ```html
 <header id="mobile-topbar"
         class="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
-  <a href="dashboard.html"
-     class="flex min-h-11 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
+  <a href="dashboard.php"
+     class="flex min-h-11 min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
      aria-label="KLOP, Mercearia São José — ir para o Dashboard">
     <span class="text-2xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
-    <span class="h-5 w-px bg-slate-300" aria-hidden="true"></span>
-    <span class="text-sm font-medium text-[#64748B]" aria-hidden="true">Mercearia São José</span>
+    <span class="h-5 w-px shrink-0 bg-slate-300" aria-hidden="true"></span>
+    <span class="truncate text-sm font-medium text-[#64748B]" aria-hidden="true">Mercearia São José</span>
   </a>
+
+  <!-- Chip do usuário logado (ver 9.6) -->
 </header>
 ```
 
@@ -277,11 +307,12 @@ Destaque = **fundo `#E0F4FC`** + **texto `#0F172A` seminegrito** + **barra verti
 <nav id="bottom-nav"
      class="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_8px_rgba(15,23,42,0.06)]"
      aria-label="Navegação principal">
+  <!-- grid-cols-4 para owner/manager (Dashboard, Estoque, Loja, Sair) | grid-cols-2 para attendant (Estoque, Sair) -->
   <ul class="mx-auto grid max-w-lg grid-cols-4">
     <li><!-- ACTIVE item (9.3) --></li>
     <li><!-- INACTIVE item (9.4) --></li>
     <li><!-- INACTIVE item (9.4) --></li>
-    <li><!-- Logout button (9.5) --></li>
+    <li><!-- Logout form/button (9.5) --></li>
   </ul>
 </nav>
 ```
@@ -290,7 +321,7 @@ Destaque = **fundo `#E0F4FC`** + **texto `#0F172A` seminegrito** + **barra verti
 Destaque = **"pílula" `#E0F4FC`** (`h-8 w-14 rounded-full`) atrás do ícone + **rótulo `#0F172A` seminegrito** + **`aria-current="page"`**.
 
 ```html
-<a href="dashboard.html" aria-current="page"
+<a href="dashboard.php" aria-current="page"
    class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
   <span class="flex h-8 w-14 items-center justify-center rounded-full bg-[#E0F4FC]">
     <svg class="size-6" aria-hidden="true" focusable="false" ...>...</svg>
@@ -302,7 +333,7 @@ Destaque = **"pílula" `#E0F4FC`** (`h-8 w-14 rounded-full`) atrás do ícone + 
 ### 9.4 Item inativo (Bottom Nav)
 
 ```html
-<a href="products.html"
+<a href="products.php"
    class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
   <span class="flex h-8 w-14 items-center justify-center rounded-full">
     <svg class="size-6" aria-hidden="true" focusable="false" ...>...</svg>
@@ -313,16 +344,34 @@ Destaque = **"pílula" `#E0F4FC`** (`h-8 w-14 rounded-full`) atrás do ícone + 
 
 > O item `Loja` recebe `aria-label="Loja — Gestão da Loja"` (o rótulo acessível **começa** com o texto visível, conforme WCAG 2.5.3).
 
-### 9.5 Botão Sair (Bottom Nav)
+### 9.5 Botão Sair via `POST` (Bottom Nav)
 
 ```html
-<button type="button" data-logout
-        class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4] cursor-pointer">
-  <span class="flex h-8 w-14 items-center justify-center rounded-full">
-    <svg class="size-6" aria-hidden="true" focusable="false" ...>...</svg>
-  </span>
-  Sair
-</button>
+<form method="post" action="logout.php" class="h-full">
+  <input type="hidden" name="_csrf_token" value="..." />
+  <button type="submit" data-logout
+          class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4] cursor-pointer">
+    <span class="flex h-8 w-14 items-center justify-center rounded-full">
+      <svg class="size-6" aria-hidden="true" focusable="false" ...>...</svg>
+    </span>
+    Sair
+  </button>
+</form>
+```
+
+### 9.6 Chip do usuário logado (Topo Mobile/Tablet)
+Exibido à direita na `#mobile-topbar`. Em telas muito estreitas (`< 400px`), mostra apenas o avatar circular com iniciais (mantendo o nome e perfil acessíveis via `sr-only` e `title`); a partir de `400px` (`min-[400px]:block`), exibe também nome e perfil alinhados à direita:
+
+```html
+<div id="mobile-user" class="flex shrink-0 items-center gap-2">
+  <p class="sr-only">Usuário conectado: Administrador, perfil Proprietário</p>
+  <div class="hidden text-right min-[400px]:block" aria-hidden="true">
+    <p class="max-w-[8rem] truncate text-sm font-semibold leading-tight text-[#0F172A]">Administrador</p>
+    <p class="text-xs leading-tight text-[#64748B]">Proprietário</p>
+  </div>
+  <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E0F4FC] text-sm font-bold text-[#0F172A]"
+        title="Administrador — Proprietário" aria-hidden="true">AD</span>
+</div>
 ```
 
 > [!NOTE]

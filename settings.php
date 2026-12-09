@@ -1,128 +1,207 @@
-<!DOCTYPE html>
-<html lang="pt-BR" data-theme="light">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Gestão da Loja | KLOP</title>
-  <meta name="description" content="KLOP — Gerencie categorias de produtos e os níveis de acesso da equipe." />
+<?php
+/**
+ * KLOP — Gestão da Loja (owner / manager).
+ *
+ * - owner:   gerencia Categorias e Equipe da Loja (listagem, cadastro e remoção reais via PDO).
+ * - manager: gerencia apenas Categorias (card Equipe da Loja oculto e ações bloqueadas no servidor).
+ */
 
-  <!-- Font: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+declare(strict_types=1);
 
-  <!-- FlyonUI (precompiled component CSS via CDN) -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flyonui@2/flyonui.min.css" />
+require_once __DIR__ . '/includes/layout.php';
 
-  <!-- Tailwind CSS v4 (browser build, no compilation step required) -->
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+$user = require_role(['owner', 'manager']);
+$canManageTeam = user_can('manage_team', $user);
 
-  <style type="text/tailwindcss">
-    @theme {
-      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    }
-  </style>
-
-  <style>
-    /* Map FlyonUI theme tokens to the KLOP official palette */
-    html[data-theme="light"] {
-      --color-primary: #00ABE4;
-      /* Dark text on the primary color keeps WCAG AA contrast (6.7:1) */
-      --color-primary-content: #0F172A;
-      --color-base-100: #FFFFFF;
-      --color-base-200: #E9F1FA;
-      --color-base-content: #0F172A;
+if (is_post()) {
+    if (!verify_csrf()) {
+        flash('error', 'Sessão do formulário expirada. Tente novamente.');
+        redirect('settings.php');
     }
 
-    body {
-      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    $action = (string) ($_POST['action'] ?? '');
+
+    if ($action === 'create_member') {
+        if (!$canManageTeam) {
+            flash('error', 'Apenas o proprietário pode cadastrar membros na equipe.');
+            redirect('settings.php');
+        }
+
+        $memberName     = trim((string) ($_POST['member_name'] ?? ''));
+        $memberEmail    = mb_strtolower(trim((string) ($_POST['member_email'] ?? '')), 'UTF-8');
+        $memberPassword = (string) ($_POST['member_password'] ?? '');
+        $memberRole     = (string) ($_POST['member_role'] ?? '');
+
+        $fieldErrors = [];
+        $teamAlert   = '';
+
+        if ($memberName === '') {
+            $fieldErrors['member_name'] = 'Informe o nome do usuário.';
+        } elseif (mb_strlen($memberName, 'UTF-8') > 100) {
+            $fieldErrors['member_name'] = 'O nome do usuário deve ter no máximo 100 caracteres.';
+        }
+
+        if ($memberEmail === '') {
+            $fieldErrors['member_email'] = 'Informe o e-mail do usuário.';
+        } elseif (!filter_var($memberEmail, FILTER_VALIDATE_EMAIL)) {
+            $fieldErrors['member_email'] = 'Informe um e-mail válido.';
+        } elseif (mb_strlen($memberEmail, 'UTF-8') > 190) {
+            $fieldErrors['member_email'] = 'O e-mail deve ter no máximo 190 caracteres.';
+        }
+
+        if ($memberPassword === '') {
+            $fieldErrors['member_password'] = 'Informe uma senha provisória.';
+        } elseif (mb_strlen($memberPassword, 'UTF-8') < 6) {
+            $fieldErrors['member_password'] = 'A senha provisória deve ter pelo menos 6 caracteres.';
+        }
+
+        if (!in_array($memberRole, ['attendant', 'manager'], true)) {
+            $fieldErrors['member_role'] = 'Selecione um nível de acesso válido (Atendente ou Gerente).';
+        }
+
+        if (!$fieldErrors) {
+            $existsStmt = db()->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
+            $existsStmt->execute([':email' => $memberEmail]);
+            if ($existsStmt->fetchColumn() !== false) {
+                $fieldErrors['member_email'] = 'Este e-mail já está em uso.';
+                $teamAlert = 'Este e-mail já está em uso.';
+            }
+        }
+
+        if ($fieldErrors) {
+            flash_set('team_old', [
+                'member_name'  => $memberName,
+                'member_email' => $memberEmail,
+                'member_role'  => in_array($memberRole, ['attendant', 'manager'], true) ? $memberRole : 'attendant',
+            ]);
+            flash_set('team_errors', $fieldErrors);
+            if ($teamAlert !== '') {
+                flash_set('team_alert', $teamAlert);
+                flash('error', $teamAlert);
+            }
+            redirect('settings.php');
+        }
+
+        try {
+            db()->prepare(
+                'INSERT INTO users (store_id, name, email, password_hash, role)
+                 VALUES (:store_id, :name, :email, :password_hash, :role)'
+            )->execute([
+                ':store_id'      => $user['store_id'],
+                ':name'          => $memberName,
+                ':email'         => $memberEmail,
+                ':password_hash' => password_hash($memberPassword, PASSWORD_DEFAULT),
+                ':role'          => $memberRole,
+            ]);
+
+            flash('success', 'Usuário cadastrado com sucesso!');
+        } catch (PDOException $exception) {
+            if ($exception->getCode() === '23000') {
+                flash_set('team_old', [
+                    'member_name'  => $memberName,
+                    'member_email' => $memberEmail,
+                    'member_role'  => $memberRole,
+                ]);
+                flash_set('team_errors', ['member_email' => 'Este e-mail já está em uso.']);
+                flash_set('team_alert', 'Este e-mail já está em uso.');
+                flash('error', 'Este e-mail já está em uso.');
+            } else {
+                error_log('[KLOP] Failed to create team member: ' . $exception->getMessage());
+                flash('error', 'Não foi possível cadastrar o usuário. Tente novamente.');
+            }
+        }
+
+        redirect('settings.php');
     }
 
-    /* Respect users who prefer reduced motion */
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        transition-duration: 0.01ms !important;
-        animation-duration: 0.01ms !important;
-      }
+    if ($action === 'remove_member') {
+        if (!$canManageTeam) {
+            flash('error', 'Apenas o proprietário pode remover membros da equipe.');
+            redirect('settings.php');
+        }
+
+        $targetId = (int) ($_POST['member_id'] ?? 0);
+
+        if ($targetId <= 0 || $targetId === $user['user_id']) {
+            flash('error', 'Não é possível remover o seu próprio usuário.');
+            redirect('settings.php');
+        }
+
+        $targetStmt = db()->prepare(
+            'SELECT id, name, role
+               FROM users
+              WHERE id = :id AND store_id = :store_id
+              LIMIT 1'
+        );
+        $targetStmt->execute([
+            ':id'       => $targetId,
+            ':store_id' => $user['store_id'],
+        ]);
+        $targetMember = $targetStmt->fetch();
+
+        if ($targetMember === false) {
+            flash('error', 'Membro não encontrado nesta loja.');
+            redirect('settings.php');
+        }
+
+        if ((string) $targetMember['role'] === 'owner') {
+            flash('error', 'Não é possível remover um usuário com perfil de proprietário.');
+            redirect('settings.php');
+        }
+
+        db()->prepare(
+            'DELETE FROM users
+              WHERE id = :id AND store_id = :store_id AND role <> :owner_role
+              LIMIT 1'
+        )->execute([
+            ':id'         => $targetId,
+            ':store_id'   => $user['store_id'],
+            ':owner_role' => 'owner',
+        ]);
+
+        flash('success', 'Membro "' . (string) $targetMember['name'] . '" removido da equipe.');
+        redirect('settings.php');
     }
-  </style>
-</head>
 
-<body class="min-h-screen bg-[#E9F1FA] text-[#0F172A] antialiased">
+    redirect('settings.php');
+}
 
-  <!-- Skip link: first Tab stop for keyboard users -->
-  <a href="#main-content"
-     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#0F172A] focus:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
-    Pular para o conteúdo principal
-  </a>
+$teamMembers = [];
+if ($canManageTeam) {
+    $teamStmt = db()->prepare(
+        "SELECT id, name, email, role
+           FROM users
+          WHERE store_id = :store_id
+          ORDER BY FIELD(role, 'owner', 'manager', 'attendant'), name ASC"
+    );
+    $teamStmt->execute([':store_id' => $user['store_id']]);
+    $teamMembers = array_map(
+        static fn (array $row): array => [
+            'id'    => (int) $row['id'],
+            'name'  => (string) $row['name'],
+            'email' => (string) $row['email'],
+            'role'  => (string) $row['role'],
+        ],
+        $teamStmt->fetchAll()
+    );
+}
 
-  <!-- ===================================================== -->
-  <!-- DESKTOP SIDEBAR (>= 1024px)                           -->
-  <!-- ===================================================== -->
-  <aside id="app-sidebar"
-         class="hidden lg:flex fixed inset-y-0 left-0 z-40 w-[240px] flex-col border-r border-slate-200 bg-white"
-         aria-label="Menu lateral">
-    <div class="px-6 pt-8 pb-6">
-      <a href="dashboard.html"
-         class="inline-block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
-         aria-label="KLOP — ir para o Dashboard">
-        <span class="block text-4xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
-      </a>
-      <p class="mt-1 text-sm text-[#64748B]">Mercearia São José</p>
-    </div>
+$teamOld    = (array) flash_get('team_old', []);
+$teamErrors = (array) flash_get('team_errors', []);
+$teamAlert  = (string) flash_get('team_alert', '');
 
-    <nav class="flex-1 px-4" aria-label="Navegação principal">
-      <ul class="flex flex-col gap-1">
-        <li>
-          <a href="dashboard.html"
-             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
-            <!-- Icon: layout dashboard -->
-            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
-            Dashboard
-          </a>
-        </li>
-        <li>
-          <a href="products.html"
-             class="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
-            <!-- Icon: package -->
-            <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
-            Estoque
-          </a>
-        </li>
-        <li>
-          <a href="settings.html" aria-current="page"
-             class="relative flex min-h-11 items-center gap-3 rounded-lg bg-[#E0F4FC] px-3 py-2.5 font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] before:absolute before:-left-4 before:top-1 before:bottom-1 before:w-1 before:rounded-r before:bg-[#00ABE4]">
-            <!-- Icon: building store -->
-            <svg class="size-5 shrink-0 text-[#0F172A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
-            Gestão da Loja
-          </a>
-        </li>
-      </ul>
-    </nav>
+$oldMemberName  = (string) ($teamOld['member_name'] ?? '');
+$oldMemberEmail = (string) ($teamOld['member_email'] ?? '');
+$oldMemberRole  = (string) ($teamOld['member_role'] ?? 'attendant');
 
-    <div class="border-t border-slate-200 p-4">
-      <button type="button" data-logout
-              class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 font-medium text-[#334155] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
-        <!-- Icon: logout -->
-        <svg class="size-5 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
-        Sair
-      </button>
-    </div>
-  </aside>
+$activePage      = 'settings';
+$pageTitle       = 'Gestão da Loja';
+$pageDescription = 'KLOP — Gerencie categorias de produtos e os níveis de acesso da equipe.';
+$flashMessages   = get_flash_messages();
 
-  <!-- ===================================================== -->
-  <!-- MOBILE / TABLET TOP BAR (< 1024px)                    -->
-  <!-- ===================================================== -->
-  <header id="mobile-topbar"
-          class="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
-    <a href="dashboard.html"
-       class="flex min-h-11 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2"
-       aria-label="KLOP, Mercearia São José — ir para o Dashboard">
-      <span class="text-2xl font-extrabold tracking-tight text-[#00ABE4]" aria-hidden="true">KLOP</span>
-      <span class="h-5 w-px bg-slate-300" aria-hidden="true"></span>
-      <span class="text-sm font-medium text-[#64748B]" aria-hidden="true">Mercearia São José</span>
-    </a>
-  </header>
+require __DIR__ . '/includes/partials/head.php';
+require __DIR__ . '/includes/partials/app-nav.php';
+?>
 
   <!-- ===================================================== -->
   <!-- MAIN CONTENT                                          -->
@@ -134,11 +213,15 @@
       <!-- Page header -->
       <header class="mb-6 lg:mb-8">
         <h1 class="text-2xl font-bold leading-tight tracking-tight text-[#0F172A]">Gestão da Loja</h1>
-        <p class="mt-1 text-sm text-[#64748B]">Gerencie categorias de produtos e os níveis de acesso da equipe</p>
+        <p class="mt-1 text-sm text-[#64748B]">
+          <?= $canManageTeam
+              ? 'Gerencie categorias de produtos e os níveis de acesso da equipe'
+              : 'Gerencie as categorias de produtos da loja' ?>
+        </p>
       </header>
 
-      <!-- Two-column layout on desktop, stacked on mobile/tablet -->
-      <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-5">
+      <!-- Two-column layout on desktop for owner; centered single column for manager -->
+      <div class="<?= $canManageTeam ? 'grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-5' : 'max-w-2xl' ?>">
 
         <!-- ================================================= -->
         <!-- CARD 1 — CATEGORIES                               -->
@@ -180,8 +263,9 @@
           </div>
         </section>
 
+<?php if ($canManageTeam): ?>
         <!-- ================================================= -->
-        <!-- CARD 2 — STORE TEAM (OWNER VIEW)                  -->
+        <!-- CARD 2 — STORE TEAM (OWNER ONLY)                  -->
         <!-- ================================================= -->
         <section aria-labelledby="team-title"
                  class="card rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -189,9 +273,17 @@
             <h2 id="team-title" class="card-title mb-4 text-lg font-bold text-[#0F172A]">Equipe da Loja</h2>
 
             <!-- Inline form alert (e.g. duplicate email) -->
-            <div id="team-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-4"></div>
+            <div id="team-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-4"><?php if ($teamAlert !== ''): ?>
+              <div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">
+                <svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>
+                <p><?= e($teamAlert) ?></p>
+              </div>
+<?php endif; ?></div>
 
-            <form id="team-form" novalidate class="flex flex-col gap-4">
+            <form id="team-form" action="settings.php" method="post" novalidate class="flex flex-col gap-4">
+              <?= csrf_field() ?>
+              <input type="hidden" name="action" value="create_member" />
+
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <!-- Member name -->
                 <div>
@@ -200,10 +292,11 @@
                   </label>
                   <input id="member-name" name="member_name" type="text" required
                          autocomplete="name"
+                         value="<?= e($oldMemberName) ?>"
                          placeholder="Ex: Maria Oliveira"
-                         aria-describedby="member-name-error"
+                         aria-describedby="member-name-error"<?= isset($teamErrors['member_name']) ? ' aria-invalid="true"' : '' ?>
                          class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
-                  <p id="member-name-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+                  <p id="member-name-error" class="mt-1.5 <?= isset($teamErrors['member_name']) ? '' : 'hidden ' ?>text-sm text-[#B91C1C]"><?= e($teamErrors['member_name'] ?? '') ?></p>
                 </div>
 
                 <!-- Member email -->
@@ -213,10 +306,11 @@
                   </label>
                   <input id="member-email" name="member_email" type="email" required
                          autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false"
+                         value="<?= e($oldMemberEmail) ?>"
                          placeholder="maria@email.com"
-                         aria-describedby="member-email-error"
+                         aria-describedby="member-email-error"<?= isset($teamErrors['member_email']) ? ' aria-invalid="true"' : '' ?>
                          class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
-                  <p id="member-email-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+                  <p id="member-email-error" class="mt-1.5 <?= isset($teamErrors['member_email']) ? '' : 'hidden ' ?>text-sm text-[#B91C1C]"><?= e($teamErrors['member_email'] ?? '') ?></p>
                 </div>
 
                 <!-- Temporary password with show/hide toggle -->
@@ -228,7 +322,7 @@
                     <input id="member-password" name="member_password" type="password" required
                            autocomplete="new-password"
                            placeholder="Mínimo 6 caracteres"
-                           aria-describedby="member-password-error"
+                           aria-describedby="member-password-error"<?= isset($teamErrors['member_password']) ? ' aria-invalid="true"' : '' ?>
                            class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white pl-3.5 pr-14 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
                     <button type="button" id="toggle-member-password"
                             aria-controls="member-password" aria-pressed="false" aria-label="Mostrar senha provisória"
@@ -239,7 +333,7 @@
                       <svg data-icon="hide" class="hidden size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828"/><path d="M16.681 16.673A8.717 8.717 0 0 1 12 18c-3.6 0-6.6-2-9-6c1.272-2.12 2.712-3.678 4.32-4.674m2.86-1.146A9.055 9.055 0 0 1 12 6c3.6 0 6.6 2 9 6c-.666 1.11-1.379 2.067-2.138 2.87"/><path d="M3 3l18 18"/></svg>
                     </button>
                   </div>
-                  <p id="member-password-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+                  <p id="member-password-error" class="mt-1.5 <?= isset($teamErrors['member_password']) ? '' : 'hidden ' ?>text-sm text-[#B91C1C]"><?= e($teamErrors['member_password'] ?? '') ?></p>
                 </div>
 
                 <!-- Access level -->
@@ -249,16 +343,16 @@
                   </label>
                   <div class="relative">
                     <select id="member-role" name="member_role" required
-                            aria-describedby="member-role-help member-role-error"
+                            aria-describedby="member-role-help member-role-error"<?= isset($teamErrors['member_role']) ? ' aria-invalid="true"' : '' ?>
                             class="block min-h-11 h-12 w-full appearance-none rounded-lg border border-slate-300 bg-white pl-3.5 pr-10 text-base text-[#0F172A] transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626] cursor-pointer">
-                      <option value="attendant">Atendente</option>
-                      <option value="manager">Gerente</option>
+                      <option value="attendant"<?= $oldMemberRole === 'attendant' ? ' selected' : '' ?>>Atendente</option>
+                      <option value="manager"<?= $oldMemberRole === 'manager' ? ' selected' : '' ?>>Gerente</option>
                     </select>
                     <!-- Icon: chevron down -->
                     <svg class="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-[#64748B]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6-6"/></svg>
                   </div>
                   <p id="member-role-help" aria-live="polite" class="mt-1.5 text-xs text-[#64748B]"></p>
-                  <p id="member-role-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+                  <p id="member-role-error" class="mt-1.5 <?= isset($teamErrors['member_role']) ? '' : 'hidden ' ?>text-sm text-[#B91C1C]"><?= e($teamErrors['member_role'] ?? '') ?></p>
                 </div>
               </div>
 
@@ -269,12 +363,20 @@
               </button>
             </form>
 
-            <!-- Team member list -->
+            <!-- Hidden POST form used when confirming two-step member removal -->
+            <form id="remove-member-form" action="settings.php" method="post" class="hidden">
+              <?= csrf_field() ?>
+              <input type="hidden" name="action" value="remove_member" />
+              <input type="hidden" name="member_id" id="remove-member-id" value="" />
+            </form>
+
+            <!-- Team member list (populated from real database records) -->
             <ul id="team-list" class="mt-6 divide-y divide-slate-200">
               <!-- Populated by script -->
             </ul>
           </div>
         </section>
+<?php endif; ?>
 
       </div>
     </div>
@@ -283,68 +385,15 @@
   <!-- Toast feedback region (top-right on desktop, above bottom bar on mobile) -->
   <div id="toast-region"
        aria-live="polite" aria-atomic="true"
-       class="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:items-end lg:top-6 lg:bottom-auto">
-  </div>
+       class="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:items-end lg:top-6 lg:bottom-auto"><?= render_flash_toasts($flashMessages) ?></div>
 
-  <!-- ===================================================== -->
-  <!-- MOBILE / TABLET BOTTOM NAVIGATION (< 1024px)          -->
-  <!-- Placed after <main> so Tab order stays logical        -->
-  <!-- ===================================================== -->
-  <nav id="bottom-nav"
-       class="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_8px_rgba(15,23,42,0.06)]"
-       aria-label="Navegação principal">
-    <ul class="mx-auto grid max-w-lg grid-cols-4">
-      <li>
-        <a href="dashboard.html"
-           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
-          <span class="flex h-8 w-14 items-center justify-center rounded-full">
-            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg>
-          </span>
-          Dashboard
-        </a>
-      </li>
-      <li>
-        <a href="products.html"
-           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
-          <span class="flex h-8 w-14 items-center justify-center rounded-full">
-            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/><path d="M16 5.25l-8 4.5"/></svg>
-          </span>
-          Estoque
-        </a>
-      </li>
-      <li>
-        <a href="settings.html" aria-current="page" aria-label="Loja — Gestão da Loja"
-           class="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-semibold text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4]">
-          <span class="flex h-8 w-14 items-center justify-center rounded-full bg-[#E0F4FC]">
-            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 7v1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7m0 1a3 3 0 0 0 6 0V7H3l2-4h14l2 4"/><path d="M5 21V10.85"/><path d="M19 21V10.85"/><path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/></svg>
-          </span>
-          Loja
-        </a>
-      </li>
-      <li>
-        <button type="button" data-logout
-                class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00ABE4] cursor-pointer">
-          <span class="flex h-8 w-14 items-center justify-center rounded-full">
-            <svg class="size-6" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="M18 15l3-3"/></svg>
-          </span>
-          Sair
-        </button>
-      </li>
-    </ul>
-  </nav>
-
-  <!-- FlyonUI interactive components (loaded for future use; no build step) -->
-  <script src="https://cdn.jsdelivr.net/npm/flyonui@2/dist/index.js" defer></script>
+<?php
+require __DIR__ . '/includes/partials/bottom-nav.php';
+require __DIR__ . '/includes/partials/footer-scripts.php';
+?>
 
   <script>
-    // Logout: no back-end yet, so simply return to the login screen
-    document.querySelectorAll('[data-logout]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        window.location.href = 'login.html';
-      });
-    });
-
-    // Store management prototype: categories & team CRUD (no back-end yet)
+    // Store management: categories (client-side for now) + real team CRUD via PDO/POST
     (function () {
       var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
       var ALLOWED_ROLES = ['attendant', 'manager'];
@@ -377,12 +426,9 @@
         { id: 4, name: 'Higiene', hasProducts: false, productCount: 0 }
       ];
 
-      var nextMemberId = 4;
-      var members = [
-        { id: 1, name: 'Ana Silva', email: 'anasilva@email.com', role: 'owner' },
-        { id: 2, name: 'Bruno Costa', email: 'bruno@email.com', role: 'manager' },
-        { id: 3, name: 'Carlos Souza', email: 'carlos@email.com', role: 'attendant' }
-      ];
+      // Real store members loaded from MySQL (`users` table filtered by session store_id)
+      var members = <?= json_encode($teamMembers, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+      var currentUserId = <?= (int) $user['user_id'] ?>;
 
       var categoryForm = document.getElementById('category-form');
       var categoryInput = document.getElementById('category-name');
@@ -398,6 +444,8 @@
       var memberRoleSelect = document.getElementById('member-role');
       var memberRoleHelp = document.getElementById('member-role-help');
       var teamList = document.getElementById('team-list');
+      var removeMemberForm = document.getElementById('remove-member-form');
+      var removeMemberIdInput = document.getElementById('remove-member-id');
 
       var toastRegion = document.getElementById('toast-region');
       var toastTimer = null;
@@ -464,7 +512,7 @@
             var catBtn = categoryList.querySelector('button[data-delete-category="' + prev.id + '"]');
             if (catBtn) catBtn.focus();
           }
-        } else if (prev.type === 'member') {
+        } else if (prev.type === 'member' && teamList) {
           renderTeam();
           if (restoreFocus) {
             var memberBtn = teamList.querySelector('button[data-remove-member="' + prev.id + '"]');
@@ -696,7 +744,7 @@
         // Switch any previous confirmation off and open two-step confirmation for this row
         var prevType = pendingConfirm ? pendingConfirm.type : null;
         pendingConfirm = { type: 'category', id: id };
-        if (prevType === 'member') renderTeam();
+        if (prevType === 'member' && teamList) renderTeam();
         renderCategories();
 
         var newConfirmBtn = categoryList.querySelector('button[data-confirm-delete-category="' + id + '"]');
@@ -704,92 +752,20 @@
       });
 
       // ===================================================
-      // TEAM MEMBERS
+      // TEAM MEMBERS (OWNER ONLY — REAL DB)
       // ===================================================
-      function showTeamError(message) {
-        teamFeedback.innerHTML =
-          '<div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">' +
-            ICON_ERROR + '<p>' + escapeHtml(message) + '</p>' +
-          '</div>';
-      }
-
-      function clearTeamError() {
-        teamFeedback.innerHTML = '';
-      }
-
-      function emailExists(email) {
-        var lower = email.trim().toLowerCase();
-        return members.some(function (member) {
-          return member.email.toLowerCase() === lower;
-        });
-      }
-
-      function validateMemberName() {
-        return memberNameInput.value.trim() ? '' : 'Informe o nome do usuário.';
-      }
-
-      function validateMemberEmail() {
-        var value = memberEmailInput.value.trim();
-        if (!value) return 'Informe o e-mail do usuário.';
-        if (!EMAIL_PATTERN.test(value)) return 'Informe um e-mail válido.';
-        if (emailExists(value)) return 'Este e-mail já está em uso.';
-        return '';
-      }
-
-      function validateMemberPassword() {
-        var value = memberPasswordInput.value;
-        if (!value) return 'Informe uma senha provisória.';
-        if (value.length < MIN_PASSWORD_LENGTH) {
-          return 'A senha provisória deve ter pelo menos ' + MIN_PASSWORD_LENGTH + ' caracteres.';
-        }
-        return '';
-      }
-
-      function validateMemberRole() {
-        return ALLOWED_ROLES.indexOf(memberRoleSelect.value) !== -1
-          ? ''
-          : 'Selecione um nível de acesso válido (Atendente ou Gerente).';
-      }
-
-      function clearTeamErrorIfValid() {
-        if (teamFeedback.innerHTML && !validateMemberEmail()) {
-          clearTeamError();
-        }
-      }
-
-      // 3. Password visibility toggle
-      function setMemberPasswordVisibility(show) {
-        memberPasswordInput.type = show ? 'text' : 'password';
-        toggleMemberPasswordBtn.setAttribute('aria-pressed', String(show));
-        toggleMemberPasswordBtn.setAttribute('aria-label', show ? 'Ocultar senha provisória' : 'Mostrar senha provisória');
-        toggleMemberPasswordBtn.querySelector('[data-icon="show"]').classList.toggle('hidden', show);
-        toggleMemberPasswordBtn.querySelector('[data-icon="hide"]').classList.toggle('hidden', !show);
-      }
-
-      toggleMemberPasswordBtn.addEventListener('click', function () {
-        setMemberPasswordVisibility(memberPasswordInput.type === 'password');
-      });
-
-      // 4. Dynamic permissions summary on #member-role change
-      function updateRoleSummary() {
-        var cfg = ROLE_CONFIG[memberRoleSelect.value];
-        memberRoleHelp.textContent = cfg && cfg.summary ? cfg.summary : '';
-      }
-
-      memberRoleSelect.addEventListener('change', function () {
-        updateRoleSummary();
-        setFieldError(memberRoleSelect, 'member-role-error', validateMemberRole());
-      });
-
       function renderTeam() {
+        if (!teamList) return;
+
         teamList.innerHTML = members.map(function (member) {
           var safeName = escapeHtml(member.name);
           var safeEmail = escapeHtml(member.email);
           var roleCfg = ROLE_CONFIG[member.role] || ROLE_CONFIG.attendant;
           var isConfirming = pendingConfirm && pendingConfirm.type === 'member' && pendingConfirm.id === member.id;
+          var canRemove = member.role !== 'owner' && member.id !== currentUserId;
 
           var actionHtml = '';
-          if (member.role !== 'owner') {
+          if (canRemove) {
             if (isConfirming) {
               actionHtml =
                 '<div class="flex items-center gap-1.5">' +
@@ -831,171 +807,224 @@
         }).join('');
       }
 
-      // 1. Blur validation on team fields (with .trim())
-      memberNameInput.addEventListener('blur', function () {
-        memberNameInput.value = memberNameInput.value.trim();
-        setFieldError(memberNameInput, 'member-name-error', validateMemberName());
-      });
-
-      memberEmailInput.addEventListener('blur', function () {
-        if (emailDebounceTimer) window.clearTimeout(emailDebounceTimer);
-        memberEmailInput.value = memberEmailInput.value.trim();
-        var err = validateMemberEmail();
-        setFieldError(memberEmailInput, 'member-email-error', err);
-        if (err === 'Este e-mail já está em uso.') {
-          showTeamError(err);
-        } else {
-          clearTeamErrorIfValid();
-        }
-      });
-
-      memberPasswordInput.addEventListener('blur', function () {
-        setFieldError(memberPasswordInput, 'member-password-error', validateMemberPassword());
-      });
-
-      // 2 & 3. Real-time input handlers (debounced duplicate email + min 6 chars password)
-      memberNameInput.addEventListener('input', function () {
-        if (memberNameInput.hasAttribute('aria-invalid') && !validateMemberName()) {
-          setFieldError(memberNameInput, 'member-name-error', '');
-        }
-      });
-
-      memberEmailInput.addEventListener('input', function () {
-        if (emailDebounceTimer) window.clearTimeout(emailDebounceTimer);
-
-        if (memberEmailInput.hasAttribute('aria-invalid') && !validateMemberEmail()) {
-          setFieldError(memberEmailInput, 'member-email-error', '');
-          clearTeamErrorIfValid();
+      if (teamForm && teamList) {
+        function showTeamError(message) {
+          teamFeedback.innerHTML =
+            '<div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">' +
+              ICON_ERROR + '<p>' + escapeHtml(message) + '</p>' +
+            '</div>';
         }
 
-        emailDebounceTimer = window.setTimeout(function () {
-          var raw = memberEmailInput.value.trim();
-          if (raw && emailExists(raw)) {
-            var dupMsg = 'Este e-mail já está em uso.';
-            setFieldError(memberEmailInput, 'member-email-error', dupMsg);
-            showTeamError(dupMsg);
-          } else {
-            if (memberEmailInput.hasAttribute('aria-invalid')) {
-              setFieldError(memberEmailInput, 'member-email-error', validateMemberEmail());
-            }
-            clearTeamErrorIfValid();
+        function clearTeamError() {
+          teamFeedback.innerHTML = '';
+        }
+
+        function emailExists(email) {
+          var lower = email.trim().toLowerCase();
+          return members.some(function (member) {
+            return member.email.toLowerCase() === lower;
+          });
+        }
+
+        function validateMemberName() {
+          return memberNameInput.value.trim() ? '' : 'Informe o nome do usuário.';
+        }
+
+        function validateMemberEmail() {
+          var value = memberEmailInput.value.trim();
+          if (!value) return 'Informe o e-mail do usuário.';
+          if (!EMAIL_PATTERN.test(value)) return 'Informe um e-mail válido.';
+          if (emailExists(value)) return 'Este e-mail já está em uso.';
+          return '';
+        }
+
+        function validateMemberPassword() {
+          var value = memberPasswordInput.value;
+          if (!value) return 'Informe uma senha provisória.';
+          if (value.length < MIN_PASSWORD_LENGTH) {
+            return 'A senha provisória deve ter pelo menos ' + MIN_PASSWORD_LENGTH + ' caracteres.';
           }
-        }, DEBOUNCE_MS);
-      });
-
-      memberPasswordInput.addEventListener('input', function () {
-        var value = memberPasswordInput.value;
-        if (value.length > 0 && value.length < MIN_PASSWORD_LENGTH) {
-          setFieldError(memberPasswordInput, 'member-password-error', validateMemberPassword());
-        } else if (value.length >= MIN_PASSWORD_LENGTH) {
-          setFieldError(memberPasswordInput, 'member-password-error', '');
-        } else if (memberPasswordInput.hasAttribute('aria-invalid')) {
-          setFieldError(memberPasswordInput, 'member-password-error', validateMemberPassword());
-        }
-      });
-
-      // 5. Reinforced team submit (strict role validation + password length + duplicate email)
-      teamForm.addEventListener('submit', function (event) {
-        event.preventDefault();
-        if (emailDebounceTimer) window.clearTimeout(emailDebounceTimer);
-        clearTeamError();
-
-        memberNameInput.value = memberNameInput.value.trim();
-        memberEmailInput.value = memberEmailInput.value.trim();
-
-        var nameError = validateMemberName();
-        var emailError = validateMemberEmail();
-        var passwordError = validateMemberPassword();
-        var roleError = validateMemberRole();
-
-        setFieldError(memberNameInput, 'member-name-error', nameError);
-        setFieldError(memberEmailInput, 'member-email-error', emailError);
-        setFieldError(memberPasswordInput, 'member-password-error', passwordError);
-        setFieldError(memberRoleSelect, 'member-role-error', roleError);
-
-        if (emailError === 'Este e-mail já está em uso.') {
-          showTeamError(emailError);
-          showToast('error', emailError);
+          return '';
         }
 
-        if (nameError || emailError || passwordError || roleError) {
-          if (nameError) memberNameInput.focus();
-          else if (emailError) memberEmailInput.focus();
-          else if (passwordError) memberPasswordInput.focus();
-          else memberRoleSelect.focus();
-          return;
+        function validateMemberRole() {
+          return ALLOWED_ROLES.indexOf(memberRoleSelect.value) !== -1
+            ? ''
+            : 'Selecione um nível de acesso válido (Atendente ou Gerente).';
         }
 
-        cancelPendingConfirm(false);
-        members.push({
-          id: nextMemberId++,
-          name: memberNameInput.value,
-          email: memberEmailInput.value,
-          role: memberRoleSelect.value
+        function clearTeamErrorIfValid() {
+          if (teamFeedback.innerHTML && !validateMemberEmail()) {
+            clearTeamError();
+          }
+        }
+
+        // 3. Password visibility toggle
+        function setMemberPasswordVisibility(show) {
+          memberPasswordInput.type = show ? 'text' : 'password';
+          toggleMemberPasswordBtn.setAttribute('aria-pressed', String(show));
+          toggleMemberPasswordBtn.setAttribute('aria-label', show ? 'Ocultar senha provisória' : 'Mostrar senha provisória');
+          toggleMemberPasswordBtn.querySelector('[data-icon="show"]').classList.toggle('hidden', show);
+          toggleMemberPasswordBtn.querySelector('[data-icon="hide"]').classList.toggle('hidden', !show);
+        }
+
+        toggleMemberPasswordBtn.addEventListener('click', function () {
+          setMemberPasswordVisibility(memberPasswordInput.type === 'password');
         });
 
-        renderTeam();
-        teamForm.reset();
-        setMemberPasswordVisibility(false);
-        updateRoleSummary();
-        memberNameInput.focus();
-        showToast('success', 'Usuário cadastrado com sucesso!');
-      });
-
-      // 6 & 7. Two-step member removal + next-item focus management
-      teamList.addEventListener('click', function (event) {
-        if (event.target.closest('[data-cancel-confirm]')) {
-          event.stopPropagation();
-          cancelPendingConfirm(true);
-          return;
+        // 4. Dynamic permissions summary on #member-role change
+        function updateRoleSummary() {
+          var cfg = ROLE_CONFIG[memberRoleSelect.value];
+          memberRoleHelp.textContent = cfg && cfg.summary ? cfg.summary : '';
         }
 
-        var confirmBtn = event.target.closest('button[data-confirm-remove-member]');
-        if (confirmBtn) {
-          event.stopPropagation();
-          var confirmId = Number(confirmBtn.getAttribute('data-confirm-remove-member'));
-          var removableMembers = members.filter(function (item) { return item.role !== 'owner'; });
-          var removedBtnIndex = removableMembers.findIndex(function (item) { return item.id === confirmId; });
-          var member = members.find(function (item) { return item.id === confirmId; });
-          if (!member || member.role === 'owner') return;
+        memberRoleSelect.addEventListener('change', function () {
+          updateRoleSummary();
+          setFieldError(memberRoleSelect, 'member-role-error', validateMemberRole());
+        });
 
-          pendingConfirm = null;
-          members = members.filter(function (item) { return item.id !== confirmId; });
-          renderTeam();
-          showToast('success', 'Membro "' + member.name + '" removido da equipe.');
+        // 1. Blur validation on team fields (with .trim())
+        memberNameInput.addEventListener('blur', function () {
+          memberNameInput.value = memberNameInput.value.trim();
+          setFieldError(memberNameInput, 'member-name-error', validateMemberName());
+        });
 
-          // Focus next remove button in the team list, or the name input if none left
-          var remainingButtons = teamList.querySelectorAll('button[data-remove-member]');
-          if (remainingButtons.length > 0) {
-            var nextFocusIndex = Math.min(Math.max(removedBtnIndex, 0), remainingButtons.length - 1);
-            remainingButtons[nextFocusIndex].focus();
+        memberEmailInput.addEventListener('blur', function () {
+          if (emailDebounceTimer) window.clearTimeout(emailDebounceTimer);
+          memberEmailInput.value = memberEmailInput.value.trim();
+          var err = validateMemberEmail();
+          setFieldError(memberEmailInput, 'member-email-error', err);
+          if (err === 'Este e-mail já está em uso.') {
+            showTeamError(err);
           } else {
-            memberNameInput.focus();
+            clearTeamErrorIfValid();
           }
-          return;
-        }
+        });
 
-        var removeBtn = event.target.closest('button[data-remove-member]');
-        if (!removeBtn) return;
+        memberPasswordInput.addEventListener('blur', function () {
+          setFieldError(memberPasswordInput, 'member-password-error', validateMemberPassword());
+        });
 
-        var id = Number(removeBtn.getAttribute('data-remove-member'));
-        var member = members.find(function (item) { return item.id === id; });
-        if (!member || member.role === 'owner') return;
+        // 2 & 3. Real-time input handlers (debounced duplicate email + min 6 chars password)
+        memberNameInput.addEventListener('input', function () {
+          if (memberNameInput.hasAttribute('aria-invalid') && !validateMemberName()) {
+            setFieldError(memberNameInput, 'member-name-error', '');
+          }
+        });
 
-        event.stopPropagation();
-        var prevType = pendingConfirm ? pendingConfirm.type : null;
-        pendingConfirm = { type: 'member', id: id };
-        if (prevType === 'category') renderCategories();
+        memberEmailInput.addEventListener('input', function () {
+          if (emailDebounceTimer) window.clearTimeout(emailDebounceTimer);
+
+          if (memberEmailInput.hasAttribute('aria-invalid') && !validateMemberEmail()) {
+            setFieldError(memberEmailInput, 'member-email-error', '');
+            clearTeamErrorIfValid();
+          }
+
+          emailDebounceTimer = window.setTimeout(function () {
+            var raw = memberEmailInput.value.trim();
+            if (raw && emailExists(raw)) {
+              var dupMsg = 'Este e-mail já está em uso.';
+              setFieldError(memberEmailInput, 'member-email-error', dupMsg);
+              showTeamError(dupMsg);
+            } else {
+              if (memberEmailInput.hasAttribute('aria-invalid')) {
+                setFieldError(memberEmailInput, 'member-email-error', validateMemberEmail());
+              }
+              clearTeamErrorIfValid();
+            }
+          }, DEBOUNCE_MS);
+        });
+
+        memberPasswordInput.addEventListener('input', function () {
+          var value = memberPasswordInput.value;
+          if (value.length > 0 && value.length < MIN_PASSWORD_LENGTH) {
+            setFieldError(memberPasswordInput, 'member-password-error', validateMemberPassword());
+          } else if (value.length >= MIN_PASSWORD_LENGTH) {
+            setFieldError(memberPasswordInput, 'member-password-error', '');
+          } else if (memberPasswordInput.hasAttribute('aria-invalid')) {
+            setFieldError(memberPasswordInput, 'member-password-error', validateMemberPassword());
+          }
+        });
+
+        // 5. Reinforced team submit: validates client-side and submits real POST to PHP
+        teamForm.addEventListener('submit', function (event) {
+          if (emailDebounceTimer) window.clearTimeout(emailDebounceTimer);
+          clearTeamError();
+
+          memberNameInput.value = memberNameInput.value.trim();
+          memberEmailInput.value = memberEmailInput.value.trim();
+
+          var nameError = validateMemberName();
+          var emailError = validateMemberEmail();
+          var passwordError = validateMemberPassword();
+          var roleError = validateMemberRole();
+
+          setFieldError(memberNameInput, 'member-name-error', nameError);
+          setFieldError(memberEmailInput, 'member-email-error', emailError);
+          setFieldError(memberPasswordInput, 'member-password-error', passwordError);
+          setFieldError(memberRoleSelect, 'member-role-error', roleError);
+
+          if (emailError === 'Este e-mail já está em uso.') {
+            showTeamError(emailError);
+            showToast('error', emailError);
+          }
+
+          if (nameError || emailError || passwordError || roleError) {
+            event.preventDefault();
+            if (nameError) memberNameInput.focus();
+            else if (emailError) memberEmailInput.focus();
+            else if (passwordError) memberPasswordInput.focus();
+            else memberRoleSelect.focus();
+            return;
+          }
+
+          cancelPendingConfirm(false);
+          setMemberPasswordVisibility(false);
+        });
+
+        // 6 & 7. Two-step member removal -> submits real POST form with CSRF to PHP
+        teamList.addEventListener('click', function (event) {
+          if (event.target.closest('[data-cancel-confirm]')) {
+            event.stopPropagation();
+            cancelPendingConfirm(true);
+            return;
+          }
+
+          var confirmBtn = event.target.closest('button[data-confirm-remove-member]');
+          if (confirmBtn) {
+            event.stopPropagation();
+            var confirmId = Number(confirmBtn.getAttribute('data-confirm-remove-member'));
+            var member = members.find(function (item) { return item.id === confirmId; });
+            if (!member || member.role === 'owner' || member.id === currentUserId) return;
+
+            removeMemberIdInput.value = String(confirmId);
+            removeMemberForm.submit();
+            return;
+          }
+
+          var removeBtn = event.target.closest('button[data-remove-member]');
+          if (!removeBtn) return;
+
+          var id = Number(removeBtn.getAttribute('data-remove-member'));
+          var member = members.find(function (item) { return item.id === id; });
+          if (!member || member.role === 'owner' || member.id === currentUserId) return;
+
+          event.stopPropagation();
+          var prevType = pendingConfirm ? pendingConfirm.type : null;
+          pendingConfirm = { type: 'member', id: id };
+          if (prevType === 'category') renderCategories();
+          renderTeam();
+
+          var newConfirmBtn = teamList.querySelector('button[data-confirm-remove-member="' + id + '"]');
+          if (newConfirmBtn) newConfirmBtn.focus();
+        });
+
+        updateRoleSummary();
         renderTeam();
+      }
 
-        var newConfirmBtn = teamList.querySelector('button[data-confirm-remove-member="' + id + '"]');
-        if (newConfirmBtn) newConfirmBtn.focus();
-      });
-
-      // Initial render
-      updateRoleSummary();
+      // Initial render for categories
       renderCategories();
-      renderTeam();
     })();
   </script>
 </body>
