@@ -1,7 +1,8 @@
 <?php
 /**
  * KLOP — Estoque e Movimentação Rápida (owner / manager / attendant).
- * Atendentes visualizam apenas a lista com botões "+" e "-" (sem "+ Novo Produto").
+ * Conectado ao banco `controle`: listagem real, filtro ?status=out|low|normal
+ * e movimentação rápida (+1 / -1 / Desfazer) via api/stock-movement.php.
  */
 
 declare(strict_types=1);
@@ -9,11 +10,55 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/layout.php';
 
 $user = require_auth();
-$activePage = 'products';
-$pageTitle = 'Estoque e Movimentação Rápida';
-$pageDescription = 'KLOP — Lista de produtos com semáforo de estoque e movimentação rápida em um clique.';
 $canCreateProduct = user_can('create_product', $user);
-$flashMessages = get_flash_messages();
+
+$statusFilterLabels = [
+    'out'    => 'Zerados (0)',
+    'low'    => 'Estoque Baixo (1–5)',
+    'normal' => 'Estoque Normal (>5)',
+];
+
+$rawStatus    = (string) ($_GET['status'] ?? '');
+$statusFilter = array_key_exists($rawStatus, $statusFilterLabels) ? $rawStatus : '';
+
+// Total count of products in the store (to distinguish empty catalog vs empty status filter)
+$totalStmt = db()->prepare('SELECT COUNT(*) FROM products WHERE store_id = :store_id');
+$totalStmt->execute([':store_id' => $user['store_id']]);
+$totalStoreProducts = (int) $totalStmt->fetchColumn();
+
+$sql = 'SELECT p.id, p.name, c.name AS category, p.quantity
+          FROM products p
+          INNER JOIN categories c
+            ON c.id = p.category_id
+           AND c.store_id = p.store_id
+         WHERE p.store_id = :store_id';
+
+if ($statusFilter === 'out') {
+    $sql .= ' AND p.quantity = 0';
+} elseif ($statusFilter === 'low') {
+    $sql .= ' AND p.quantity BETWEEN 1 AND 5';
+} elseif ($statusFilter === 'normal') {
+    $sql .= ' AND p.quantity > 5';
+}
+
+$sql .= ' ORDER BY p.name ASC';
+
+$prodStmt = db()->prepare($sql);
+$prodStmt->execute([':store_id' => $user['store_id']]);
+$storeProducts = array_map(
+    static fn (array $row): array => [
+        'id'       => (int) $row['id'],
+        'name'     => (string) $row['name'],
+        'category' => (string) $row['category'],
+        'quantity' => (int) $row['quantity'],
+    ],
+    $prodStmt->fetchAll()
+);
+
+$activePage      = 'products';
+$pageTitle       = 'Estoque e Movimentação Rápida';
+$pageDescription = 'KLOP — Lista de produtos com semáforo de estoque e movimentação rápida em um clique.';
+$flashMessages   = get_flash_messages();
 
 require __DIR__ . '/includes/partials/head.php';
 require __DIR__ . '/includes/partials/app-nav.php';
@@ -43,12 +88,12 @@ require __DIR__ . '/includes/partials/app-nav.php';
 <?php endif; ?>
       </header>
 
-      <!-- Active status filter banner (shown only when arriving from Dashboard traffic-light cards) -->
+      <!-- Active status filter banner (shown when arriving with ?status=out|low|normal) -->
       <div id="status-filter-banner"
-           class="mb-4 hidden items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
+           class="mb-4 <?= $statusFilter !== '' ? 'flex' : 'hidden' ?> items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
         <p class="text-[#334155]">
           Exibindo apenas produtos com status:
-          <strong id="status-filter-label" class="font-semibold text-[#0F172A]"></strong>
+          <strong id="status-filter-label" class="font-semibold text-[#0F172A]"><?= e($statusFilterLabels[$statusFilter] ?? '') ?></strong>
         </p>
         <a href="products.php"
            class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-[#0F172A] underline decoration-[#00ABE4] decoration-2 underline-offset-4 hover:bg-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
@@ -114,18 +159,14 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 ?>
 
   <script>
-    // Inventory quick movement prototype (no back-end yet)
+    // Inventory quick movement: real MySQL data + transactional fetch() API (+1 / -1 / Undo)
     (function () {
-      var products = [
-        { id: 1, name: 'Azeite de Oliva — 500ml', category: 'Mercearia', quantity: 0 },
-        { id: 2, name: 'Fermento Químico — 100g', category: 'Mercearia', quantity: 0 },
-        { id: 3, name: 'Café Moído — 500g', category: 'Mercearia', quantity: 4 },
-        { id: 4, name: 'Leite Integral — 1L', category: 'Bebidas', quantity: 2 },
-        { id: 5, name: 'Detergente Neutro — 500ml', category: 'Limpeza', quantity: 5 },
-        { id: 6, name: 'Açúcar Refinado — 1kg', category: 'Mercearia', quantity: 6 },
-        { id: 7, name: 'Feijão Carioca — 1kg', category: 'Mercearia', quantity: 19 },
-        { id: 8, name: 'Arroz Tipo 1 — 5kg', category: 'Mercearia', quantity: 28 }
-      ];
+      var products = <?= json_encode($storeProducts, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+      var totalStoreProducts = <?= $totalStoreProducts ?>;
+      var activeStatusFilter = <?= json_encode($statusFilter, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+      var canCreateProduct = <?= $canCreateProduct ? 'true' : 'false' ?>;
+      var CSRF_TOKEN = <?= json_encode(csrf_token(), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+      var MOVEMENT_API_URL = 'api/stock-movement.php';
 
       var STATUS_CONFIG = {
         out: {
@@ -156,17 +197,17 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 
       var CLICK_COOLDOWN_MS = 250;
       var SEARCH_DEBOUNCE_MS = 150;
-      var TOAST_DURATION_MS = 3000;
+      var TOAST_DURATION_MS = 3500;
 
       var desktopBody = document.getElementById('desktop-product-rows');
       var mobileList = document.getElementById('mobile-product-cards');
       var toastRegion = document.getElementById('toast-region');
-      var filterBanner = document.getElementById('status-filter-banner');
-      var filterLabel = document.getElementById('status-filter-label');
       var searchInput = document.getElementById('product-search');
       var clearSearchButton = document.getElementById('clear-search');
 
       var lastActionTimestamp = {};
+      var inFlightProducts = {};
+      var isUndoing = false;
       var lastMovement = null;
       var toastTimer = null;
       var searchTimer = null;
@@ -197,24 +238,10 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         return '<span class="' + cfg.badgeClass + '">' + cfg.iconSvg + escapeHtml(cfg.label) + '</span>';
       }
 
-      // Check optional ?status=out|low|normal filter from Dashboard links
-      var params = new URLSearchParams(window.location.search);
-      var statusFilter = params.get('status');
-      var baseProducts = products;
-
-      if (statusFilter && STATUS_CONFIG[statusFilter]) {
-        baseProducts = products.filter(function (item) {
-          return getStockStatus(item.quantity) === statusFilter;
-        });
-        filterLabel.textContent = STATUS_CONFIG[statusFilter].filterLabel;
-        filterBanner.classList.remove('hidden');
-        filterBanner.classList.add('flex');
-      }
-
       function getFilteredProducts() {
         var term = normalizeSearch(currentQuery);
-        if (!term) return baseProducts;
-        return baseProducts.filter(function (item) {
+        if (!term) return products;
+        return products.filter(function (item) {
           return (
             normalizeSearch(item.name).indexOf(term) !== -1 ||
             normalizeSearch(item.category).indexOf(term) !== -1
@@ -222,20 +249,33 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         });
       }
 
+      function buildEmptyStateMessage() {
+        var trimmedQuery = currentQuery.trim();
+        if (trimmedQuery) {
+          return 'Nenhum produto encontrado para <strong class="font-semibold text-[#0F172A]">"' + escapeHtml(trimmedQuery) + '"</strong>.';
+        }
+        if (activeStatusFilter && STATUS_CONFIG[activeStatusFilter]) {
+          return 'Nenhum produto com status <strong class="font-semibold text-[#0F172A]">' +
+            escapeHtml(STATUS_CONFIG[activeStatusFilter].filterLabel) + '</strong> no momento.';
+        }
+        if (totalStoreProducts === 0) {
+          return canCreateProduct
+            ? 'Nenhum produto cadastrado na loja ainda. <a href="product-new.php" class="font-semibold text-[#0F172A] underline decoration-[#00ABE4] decoration-2 underline-offset-4">Cadastrar primeiro produto</a>.'
+            : 'Nenhum produto cadastrado na loja ainda.';
+        }
+        return 'Nenhum produto encontrado.';
+      }
+
       // Render desktop table & mobile cards (movement clicks update DOM nodes in place to preserve focus)
       function renderList() {
         var visibleProducts = getFilteredProducts();
 
         if (!visibleProducts.length) {
-          var safeQuery = escapeHtml(currentQuery.trim());
+          var emptyHtml = buildEmptyStateMessage();
           desktopBody.innerHTML =
-            '<tr><td colspan="5" class="px-6 py-10 text-center text-sm text-[#64748B]">' +
-              'Nenhum produto encontrado para <strong class="font-semibold text-[#0F172A]">"' + safeQuery + '"</strong>.' +
-            '</td></tr>';
+            '<tr><td colspan="5" class="px-6 py-10 text-center text-sm text-[#64748B]">' + emptyHtml + '</td></tr>';
           mobileList.innerHTML =
-            '<li class="card rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-[#64748B] shadow-sm">' +
-              'Nenhum produto encontrado para <strong class="font-semibold text-[#0F172A]">"' + safeQuery + '"</strong>.' +
-            '</li>';
+            '<li class="card rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-[#64748B] shadow-sm">' + emptyHtml + '</li>';
           return;
         }
 
@@ -337,6 +377,24 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         }
       }
 
+      function postMovement(payload) {
+        payload._csrf_token = CSRF_TOKEN;
+        return fetch(MOVEMENT_API_URL, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-Token': CSRF_TOKEN
+          },
+          body: JSON.stringify(payload)
+        }).then(function (response) {
+          return response.json().catch(function () { return { ok: false, error: 'Resposta inválida do servidor.' }; }).then(function (data) {
+            return { status: response.status, data: data };
+          });
+        });
+      }
+
       // =====================================================
       // 4 & 5. TOAST WITH UNDO BUTTON + ZERO-STOCK ALERT
       // =====================================================
@@ -383,19 +441,52 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       }
 
       toastRegion.addEventListener('click', function (event) {
-        if (!event.target.closest('[data-undo-movement]') || !lastMovement) return;
+        var undoBtn = event.target.closest('[data-undo-movement]');
+        if (!undoBtn || !lastMovement || isUndoing) return;
 
-        var product = products.find(function (item) { return item.id === lastMovement.productId; });
+        var movementToUndo = lastMovement;
+        var product = products.find(function (item) { return item.id === movementToUndo.productId; });
         if (!product) return;
 
-        product.quantity = lastMovement.previousQuantity;
-        lastMovement = null;
-        syncProductDom(product, null);
-        showToast({
-          variant: 'info',
-          title: 'Movimentação desfeita',
-          subtitle: product.name + ' • Estoque atual: ' + product.quantity + ' un',
-          allowUndo: false
+        isUndoing = true;
+        undoBtn.disabled = true;
+
+        postMovement({
+          action: 'undo',
+          movement_id: movementToUndo.movementId
+        }).then(function (result) {
+          if (result.status === 401) {
+            window.location.href = 'login.php';
+            return;
+          }
+          if (!result.data || !result.data.ok) {
+            showToast({
+              variant: 'danger',
+              title: 'Não foi possível desfazer',
+              subtitle: (result.data && result.data.error) || 'Tente novamente.',
+              allowUndo: false
+            });
+            return;
+          }
+
+          product.quantity = Number(result.data.quantity);
+          lastMovement = null;
+          syncProductDom(product, null);
+          showToast({
+            variant: 'info',
+            title: 'Movimentação desfeita',
+            subtitle: product.name + ' • Estoque atual: ' + product.quantity + ' un',
+            allowUndo: false
+          });
+        }).catch(function () {
+          showToast({
+            variant: 'danger',
+            title: 'Erro de conexão',
+            subtitle: 'Não foi possível desfazer a movimentação.',
+            allowUndo: false
+          });
+        }).finally(function () {
+          isUndoing = false;
         });
       });
 
@@ -409,8 +500,9 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         var action = button.getAttribute('data-action');
         var productId = Number(button.getAttribute('data-product-id'));
 
-        // Cooldown guard against accidental double-clicks/double-taps (< 250ms)
+        // Cooldown guard against accidental double-clicks/double-taps (< 250ms) + in-flight lock
         var now = Date.now();
+        if (inFlightProducts[productId]) return;
         if (lastActionTimestamp[productId] && (now - lastActionTimestamp[productId]) < CLICK_COOLDOWN_MS) {
           return;
         }
@@ -418,40 +510,69 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 
         var product = products.find(function (item) { return item.id === productId; });
         if (!product) return;
+        if (action === 'decrement' && product.quantity <= 0) return;
 
-        var previousQuantity = product.quantity;
+        inFlightProducts[productId] = true;
 
-        if (action === 'increment') {
-          product.quantity += 1;
-        } else if (action === 'decrement') {
-          if (product.quantity <= 0) return;
-          product.quantity -= 1;
-        }
+        postMovement({
+          action: action === 'increment' ? 'in' : 'out',
+          product_id: product.id
+        }).then(function (result) {
+          if (result.status === 401) {
+            window.location.href = 'login.php';
+            return;
+          }
+          if (!result.data || !result.data.ok) {
+            if (result.data && typeof result.data.quantity === 'number') {
+              product.quantity = result.data.quantity;
+              syncProductDom(product, button);
+            }
+            showToast({
+              variant: 'danger',
+              title: 'Movimentação não registrada',
+              subtitle: (result.data && result.data.error) || 'Tente novamente.',
+              allowUndo: false
+            });
+            return;
+          }
 
-        lastMovement = {
-          productId: product.id,
-          previousQuantity: previousQuantity,
-          action: action
-        };
+          var previousQuantity = Number(result.data.previous_quantity);
+          product.quantity = Number(result.data.quantity);
 
-        syncProductDom(product, button);
+          lastMovement = {
+            movementId: Number(result.data.movement_id),
+            productId: product.id,
+            action: action
+          };
 
-        var justHitZero = action === 'decrement' && previousQuantity === 1 && product.quantity === 0;
-        if (justHitZero) {
+          syncProductDom(product, button);
+
+          var justHitZero = action === 'decrement' && previousQuantity > 0 && product.quantity === 0;
+          if (justHitZero) {
+            showToast({
+              variant: 'danger',
+              title: 'Saída registrada (-1) — Produto zerado!',
+              subtitle: product.name + ' • Estoque atual: 0 un',
+              allowUndo: true
+            });
+          } else {
+            showToast({
+              variant: action === 'increment' ? 'success' : 'info',
+              title: action === 'increment' ? 'Entrada registrada (+1)' : 'Saída registrada (-1)',
+              subtitle: product.name + ' • Estoque atual: ' + product.quantity + ' un',
+              allowUndo: true
+            });
+          }
+        }).catch(function () {
           showToast({
             variant: 'danger',
-            title: 'Saída registrada (-1) — Produto zerado!',
-            subtitle: product.name + ' • Estoque atual: 0 un',
-            allowUndo: true
+            title: 'Erro de conexão',
+            subtitle: 'Verifique o servidor e tente novamente.',
+            allowUndo: false
           });
-        } else {
-          showToast({
-            variant: action === 'increment' ? 'success' : 'info',
-            title: action === 'increment' ? 'Entrada registrada (+1)' : 'Saída registrada (-1)',
-            subtitle: product.name + ' • Estoque atual: ' + product.quantity + ' un',
-            allowUndo: true
-          });
-        }
+        }).finally(function () {
+          inFlightProducts[productId] = false;
+        });
       }
 
       function handleMovementKeydown(event) {

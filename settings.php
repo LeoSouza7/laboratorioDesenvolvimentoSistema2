@@ -2,8 +2,8 @@
 /**
  * KLOP — Gestão da Loja (owner / manager).
  *
- * - owner:   gerencia Categorias e Equipe da Loja (listagem, cadastro e remoção reais via PDO).
- * - manager: gerencia apenas Categorias (card Equipe da Loja oculto e ações bloqueadas no servidor).
+ * - owner:   gerencia Categorias e Equipe da Loja (listagem, cadastro e exclusão reais via PDO).
+ * - manager: gerencia apenas Categorias (card Equipe da Loja oculto e ações de equipe bloqueadas no servidor).
  */
 
 declare(strict_types=1);
@@ -11,7 +11,14 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/layout.php';
 
 $user = require_role(['owner', 'manager']);
-$canManageTeam = user_can('manage_team', $user);
+$canManageCategories = user_can('manage_category', $user);
+$canManageTeam       = user_can('manage_team', $user);
+
+/** Normalizes category names: trims edges and collapses internal whitespace. */
+function normalize_category_name(string $raw): string
+{
+    return preg_replace('/\s+/u', ' ', trim($raw)) ?? '';
+}
 
 if (is_post()) {
     if (!verify_csrf()) {
@@ -21,6 +28,141 @@ if (is_post()) {
 
     $action = (string) ($_POST['action'] ?? '');
 
+    // -----------------------------------------------------------------
+    // CATEGORIES (owner & manager)
+    // -----------------------------------------------------------------
+    if ($action === 'create_category') {
+        if (!$canManageCategories) {
+            flash('error', 'Você não tem permissão para gerenciar categorias.');
+            redirect('settings.php');
+        }
+
+        $categoryName = normalize_category_name((string) ($_POST['category_name'] ?? ''));
+        $categoryError = '';
+
+        if ($categoryName === '') {
+            $categoryError = 'Informe o nome da categoria.';
+        } elseif (mb_strlen($categoryName, 'UTF-8') > 80) {
+            $categoryError = 'O nome da categoria deve ter no máximo 80 caracteres.';
+        } else {
+            $dupCatStmt = db()->prepare(
+                'SELECT id FROM categories WHERE store_id = :store_id AND name = :name LIMIT 1'
+            );
+            $dupCatStmt->execute([
+                ':store_id' => $user['store_id'],
+                ':name'     => $categoryName,
+            ]);
+            if ($dupCatStmt->fetchColumn() !== false) {
+                $categoryError = 'Esta categoria já está cadastrada.';
+            }
+        }
+
+        if ($categoryError !== '') {
+            flash_set('category_old', $categoryName);
+            flash_set('category_error', $categoryError);
+            if ($categoryError === 'Esta categoria já está cadastrada.') {
+                flash('error', $categoryError);
+            }
+            redirect('settings.php');
+        }
+
+        try {
+            db()->prepare(
+                'INSERT INTO categories (store_id, name) VALUES (:store_id, :name)'
+            )->execute([
+                ':store_id' => $user['store_id'],
+                ':name'     => $categoryName,
+            ]);
+
+            flash('success', 'Categoria adicionada com sucesso!');
+        } catch (PDOException $exception) {
+            if ($exception->getCode() === '23000') {
+                $dupMsg = 'Esta categoria já está cadastrada.';
+                flash_set('category_old', $categoryName);
+                flash_set('category_error', $dupMsg);
+                flash('error', $dupMsg);
+            } else {
+                error_log('[KLOP] Failed to create category: ' . $exception->getMessage());
+                flash('error', 'Não foi possível adicionar a categoria. Tente novamente.');
+            }
+        }
+
+        redirect('settings.php');
+    }
+
+    if ($action === 'delete_category') {
+        if (!$canManageCategories) {
+            flash('error', 'Você não tem permissão para gerenciar categorias.');
+            redirect('settings.php');
+        }
+
+        $categoryId = (int) ($_POST['category_id'] ?? 0);
+        if ($categoryId <= 0) {
+            flash('error', 'Categoria inválida.');
+            redirect('settings.php');
+        }
+
+        $targetCatStmt = db()->prepare(
+            'SELECT c.id, c.name, COUNT(p.id) AS product_count
+               FROM categories c
+               LEFT JOIN products p
+                 ON p.category_id = c.id
+                AND p.store_id = c.store_id
+              WHERE c.id = :id
+                AND c.store_id = :store_id
+              GROUP BY c.id, c.name
+              LIMIT 1'
+        );
+        $targetCatStmt->execute([
+            ':id'       => $categoryId,
+            ':store_id' => $user['store_id'],
+        ]);
+        $targetCategory = $targetCatStmt->fetch();
+
+        if ($targetCategory === false) {
+            flash('error', 'Categoria não encontrada nesta loja.');
+            redirect('settings.php');
+        }
+
+        $linkedCount = (int) $targetCategory['product_count'];
+        $targetCatName = (string) $targetCategory['name'];
+
+        if ($linkedCount > 0) {
+            $unit = $linkedCount === 1 ? 'produto vinculado' : 'produtos vinculados';
+            flash(
+                'error',
+                'Não é possível excluir a categoria "' . $targetCatName . '" pois ela possui ' . $linkedCount . ' ' . $unit . '.'
+            );
+            redirect('settings.php');
+        }
+
+        try {
+            db()->prepare(
+                'DELETE FROM categories WHERE id = :id AND store_id = :store_id LIMIT 1'
+            )->execute([
+                ':id'       => $categoryId,
+                ':store_id' => $user['store_id'],
+            ]);
+
+            flash('success', 'Categoria "' . $targetCatName . '" excluída com sucesso!');
+        } catch (PDOException $exception) {
+            if ($exception->getCode() === '23000') {
+                flash(
+                    'error',
+                    'Não é possível excluir a categoria "' . $targetCatName . '" pois existem produtos vinculados a ela.'
+                );
+            } else {
+                error_log('[KLOP] Failed to delete category: ' . $exception->getMessage());
+                flash('error', 'Não foi possível excluir a categoria. Tente novamente.');
+            }
+        }
+
+        redirect('settings.php');
+    }
+
+    // -----------------------------------------------------------------
+    // STORE TEAM (owner only)
+    // -----------------------------------------------------------------
     if ($action === 'create_member') {
         if (!$canManageTeam) {
             flash('error', 'Apenas o proprietário pode cadastrar membros na equipe.');
@@ -166,6 +308,32 @@ if (is_post()) {
     redirect('settings.php');
 }
 
+// Fetch real store categories + linked product counts
+$categoriesStmt = db()->prepare(
+    'SELECT c.id, c.name, COUNT(p.id) AS product_count
+       FROM categories c
+       LEFT JOIN products p
+         ON p.category_id = c.id
+        AND p.store_id = c.store_id
+      WHERE c.store_id = :store_id
+      GROUP BY c.id, c.name
+      ORDER BY c.name ASC'
+);
+$categoriesStmt->execute([':store_id' => $user['store_id']]);
+$storeCategories = array_map(
+    static function (array $row): array {
+        $count = (int) $row['product_count'];
+
+        return [
+            'id'           => (int) $row['id'],
+            'name'         => (string) $row['name'],
+            'hasProducts'  => $count > 0,
+            'productCount' => $count,
+        ];
+    },
+    $categoriesStmt->fetchAll()
+);
+
 $teamMembers = [];
 if ($canManageTeam) {
     $teamStmt = db()->prepare(
@@ -185,6 +353,9 @@ if ($canManageTeam) {
         $teamStmt->fetchAll()
     );
 }
+
+$oldCategoryName = (string) flash_get('category_old', '');
+$categoryError   = (string) flash_get('category_error', '');
 
 $teamOld    = (array) flash_get('team_old', []);
 $teamErrors = (array) flash_get('team_errors', []);
@@ -231,17 +402,21 @@ require __DIR__ . '/includes/partials/app-nav.php';
           <div class="card-body p-5 sm:p-6">
             <h2 id="categories-title" class="card-title mb-4 text-lg font-bold text-[#0F172A]">Categorias</h2>
 
-            <form id="category-form" novalidate class="flex flex-col gap-3">
+            <form id="category-form" action="settings.php" method="post" novalidate class="flex flex-col gap-3">
+              <?= csrf_field() ?>
+              <input type="hidden" name="action" value="create_category" />
+
               <div>
                 <label for="category-name" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
                   Nome da Categoria
                 </label>
-                <input id="category-name" name="category_name" type="text" required
+                <input id="category-name" name="category_name" type="text" maxlength="80" required
                        autocomplete="off"
+                       value="<?= e($oldCategoryName) ?>"
                        placeholder="Ex: Bebidas, Mercearia..."
-                       aria-describedby="category-name-error"
+                       aria-describedby="category-name-error"<?= $categoryError !== '' ? ' aria-invalid="true"' : '' ?>
                        class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
-                <p id="category-name-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+                <p id="category-name-error" class="mt-1.5 <?= $categoryError !== '' ? '' : 'hidden ' ?>text-sm text-[#B91C1C]"><?= e($categoryError) ?></p>
               </div>
 
               <button type="submit"
@@ -251,7 +426,14 @@ require __DIR__ . '/includes/partials/app-nav.php';
               </button>
             </form>
 
-            <!-- Category list -->
+            <!-- Hidden POST form used when confirming two-step category deletion -->
+            <form id="delete-category-form" action="settings.php" method="post" class="hidden">
+              <?= csrf_field() ?>
+              <input type="hidden" name="action" value="delete_category" />
+              <input type="hidden" name="category_id" id="delete-category-id" value="" />
+            </form>
+
+            <!-- Category list (populated from real database records) -->
             <ul id="category-list" class="mt-6 divide-y divide-slate-200">
               <!-- Populated by script -->
             </ul>
@@ -393,7 +575,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 ?>
 
   <script>
-    // Store management: categories (client-side for now) + real team CRUD via PDO/POST
+    // Store management: real categories & team CRUD via PDO/POST (PRG + CSRF)
     (function () {
       var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
       var ALLOWED_ROLES = ['attendant', 'manager'];
@@ -418,13 +600,8 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         }
       };
 
-      var nextCategoryId = 5;
-      var categories = [
-        { id: 1, name: 'Mercearia', hasProducts: true, productCount: 6 },
-        { id: 2, name: 'Bebidas', hasProducts: true, productCount: 1 },
-        { id: 3, name: 'Limpeza', hasProducts: false, productCount: 0 },
-        { id: 4, name: 'Higiene', hasProducts: false, productCount: 0 }
-      ];
+      // Real store categories & product counts loaded from MySQL (`categories` + `products`)
+      var categories = <?= json_encode($storeCategories, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
       // Real store members loaded from MySQL (`users` table filtered by session store_id)
       var members = <?= json_encode($teamMembers, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -434,6 +611,8 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       var categoryInput = document.getElementById('category-name');
       var categoryList = document.getElementById('category-list');
       var protectionHint = document.getElementById('category-protection-hint');
+      var deleteCategoryForm = document.getElementById('delete-category-form');
+      var deleteCategoryIdInput = document.getElementById('delete-category-id');
 
       var teamForm = document.getElementById('team-form');
       var teamFeedback = document.getElementById('team-feedback');
@@ -451,6 +630,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       var toastTimer = null;
       var categoryDebounceTimer = null;
       var emailDebounceTimer = null;
+      var isSubmittingCategory = false;
 
       // Tracks an active two-step inline confirmation: { type: 'category' | 'member', id: number }
       var pendingConfirm = null;
@@ -538,7 +718,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       });
 
       // ===================================================
-      // CATEGORIES
+      // CATEGORIES (OWNER & MANAGER — REAL DB)
       // ===================================================
       function categoryExists(normalizedName) {
         var lower = normalizedName.toLowerCase();
@@ -550,6 +730,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       function validateCategoryName() {
         var normalized = normalizeCategoryName(categoryInput.value);
         if (!normalized) return 'Informe o nome da categoria.';
+        if (normalized.length > 80) return 'O nome da categoria deve ter no máximo 80 caracteres.';
         if (categoryExists(normalized)) return 'Esta categoria já está cadastrada.';
         return '';
       }
@@ -568,6 +749,14 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       }
 
       function renderCategories() {
+        if (!categories.length) {
+          categoryList.innerHTML =
+            '<li class="py-4 text-center text-sm text-[#64748B]">' +
+              'Nenhuma categoria cadastrada na loja ainda.' +
+            '</li>';
+          return;
+        }
+
         categoryList.innerHTML = categories.map(function (cat) {
           var safeName = escapeHtml(cat.name);
           var isConfirming = pendingConfirm && pendingConfirm.type === 'category' && pendingConfirm.id === cat.id;
@@ -646,9 +835,12 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         }, DEBOUNCE_MS);
       });
 
-      // 5. Submit with internal whitespace normalization
+      // 5. Submit with internal whitespace normalization -> submits real POST to PHP
       categoryForm.addEventListener('submit', function (event) {
-        event.preventDefault();
+        if (isSubmittingCategory) {
+          event.preventDefault();
+          return;
+        }
         if (categoryDebounceTimer) window.clearTimeout(categoryDebounceTimer);
 
         var normalized = normalizeCategoryName(categoryInput.value);
@@ -656,6 +848,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         var error = validateCategoryName();
 
         if (error) {
+          event.preventDefault();
           setFieldError(categoryInput, 'category-name-error', error);
           if (error.indexOf('já está cadastrada') !== -1) {
             showToast('error', error);
@@ -664,13 +857,9 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
           return;
         }
 
+        isSubmittingCategory = true;
         cancelPendingConfirm(false);
         setFieldError(categoryInput, 'category-name-error', '');
-        categories.push({ id: nextCategoryId++, name: normalized, hasProducts: false, productCount: 0 });
-        renderCategories();
-        categoryInput.value = '';
-        categoryInput.focus();
-        showToast('success', 'Categoria adicionada com sucesso!');
       });
 
       // 7. Hover / focus protection hint for categories with linked products
@@ -693,7 +882,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       categoryList.addEventListener('focusin', handleProtectedEnter);
       categoryList.addEventListener('focusout', handleProtectedLeave);
 
-      // 6 & 7. Two-step category deletion + next-item focus management
+      // 6 & 7. Two-step category deletion -> submits real POST form with CSRF to PHP
       categoryList.addEventListener('click', function (event) {
         if (event.target.closest('[data-cancel-confirm]')) {
           event.stopPropagation();
@@ -705,25 +894,11 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         if (confirmBtn) {
           event.stopPropagation();
           var confirmId = Number(confirmBtn.getAttribute('data-confirm-delete-category'));
-          var removedIndex = categories.findIndex(function (item) { return item.id === confirmId; });
-          if (removedIndex === -1) return;
-          var removedCat = categories[removedIndex];
-          if (removedCat.hasProducts) return;
+          var targetCat = categories.find(function (item) { return item.id === confirmId; });
+          if (!targetCat || targetCat.hasProducts) return;
 
-          pendingConfirm = null;
-          categories.splice(removedIndex, 1);
-          renderCategories();
-          setProtectionHint(null);
-          showToast('success', 'Categoria "' + removedCat.name + '" excluída com sucesso!');
-
-          // Focus next button in the category list, or the input if empty
-          var remainingButtons = categoryList.querySelectorAll('button[data-delete-category]');
-          if (remainingButtons.length > 0) {
-            var nextFocusIndex = Math.min(removedIndex, remainingButtons.length - 1);
-            remainingButtons[nextFocusIndex].focus();
-          } else {
-            categoryInput.focus();
-          }
+          deleteCategoryIdInput.value = String(confirmId);
+          deleteCategoryForm.submit();
           return;
         }
 

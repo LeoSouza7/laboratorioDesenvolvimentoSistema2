@@ -1,17 +1,202 @@
 <?php
 /**
  * KLOP — Dashboard: Visão Geral (owner / manager).
+ * Conectado ao banco `controle`: Semáforo de Estoque e rankings reais do mês calendário atual.
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/layout.php';
 
-$user = require_role(['owner', 'manager']);
-$activePage = 'dashboard';
-$pageTitle = 'Dashboard — Visão Geral';
+$user    = require_role(['owner', 'manager']);
+$storeId = $user['store_id'];
+$pdo     = db();
+
+$monthNames = [
+    1  => 'Janeiro',
+    2  => 'Fevereiro',
+    3  => 'Março',
+    4  => 'Abril',
+    5  => 'Maio',
+    6  => 'Junho',
+    7  => 'Julho',
+    8  => 'Agosto',
+    9  => 'Setembro',
+    10 => 'Outubro',
+    11 => 'Novembro',
+    12 => 'Dezembro',
+];
+$currentMonthLabel = ($monthNames[(int) date('n')] ?? date('m')) . '/' . date('Y');
+$monthStart        = date('Y-m-01 00:00:00');
+
+// ---------------------------------------------------------------------
+// 1. Real Stock Traffic Light counts & quick preview items
+// ---------------------------------------------------------------------
+$allProductsStmt = $pdo->prepare(
+    'SELECT p.id, p.name, p.quantity, c.name AS category
+       FROM products p
+       INNER JOIN categories c
+         ON c.id = p.category_id
+        AND c.store_id = p.store_id
+      WHERE p.store_id = :store_id
+      ORDER BY p.quantity ASC, p.name ASC'
+);
+$allProductsStmt->execute([':store_id' => $storeId]);
+$allProducts = $allProductsStmt->fetchAll();
+
+$buckets = [
+    'out'    => [],
+    'low'    => [],
+    'normal' => [],
+];
+
+foreach ($allProducts as $row) {
+    $qty = (int) $row['quantity'];
+    $item = [
+        'name'     => (string) $row['name'],
+        'category' => (string) $row['category'],
+        'quantity' => $qty,
+    ];
+    if ($qty <= 0) {
+        $buckets['out'][] = $item;
+    } elseif ($qty <= 5) {
+        $buckets['low'][] = $item;
+    } else {
+        $buckets['normal'][] = $item;
+    }
+}
+
+// Show normal-stock preview sorted by highest stock first
+usort(
+    $buckets['normal'],
+    static fn (array $a, array $b): int => ($b['quantity'] <=> $a['quantity']) ?: strcmp($a['name'], $b['name'])
+);
+
+$outCount      = count($buckets['out']);
+$lowCount      = count($buckets['low']);
+$normalCount   = count($buckets['normal']);
+$totalProducts = $outCount + $lowCount + $normalCount;
+
+$stockPreviewData = [
+    'out' => [
+        'title'    => 'Produtos Zerados',
+        'count'    => $outCount,
+        'rule'     => 'itens com 0 unidades',
+        'ctaLabel' => 'Repor no Estoque',
+        'href'     => 'products.php?status=out',
+        'items'    => array_slice($buckets['out'], 0, 5),
+    ],
+    'low' => [
+        'title'    => 'Produtos com Estoque Baixo',
+        'count'    => $lowCount,
+        'rule'     => 'itens entre 1 e 5 unidades',
+        'ctaLabel' => 'Repor no Estoque',
+        'href'     => 'products.php?status=low',
+        'items'    => array_slice($buckets['low'], 0, 5),
+    ],
+    'normal' => [
+        'title'    => 'Produtos com Estoque Normal',
+        'count'    => $normalCount,
+        'rule'     => 'itens com mais de 5 unidades',
+        'ctaLabel' => 'Ver no Estoque',
+        'href'     => 'products.php?status=normal',
+        'items'    => array_slice($buckets['normal'], 0, 5),
+    ],
+];
+
+// ---------------------------------------------------------------------
+// 2. Top 5 Mais Vendidos (current calendar month, type = 'out', > 0)
+// ---------------------------------------------------------------------
+$sellersStmt = $pdo->prepare(
+    "SELECT p.id,
+            p.name,
+            c.name AS category,
+            p.quantity AS stock,
+            SUM(sm.quantity) AS total_sold
+       FROM stock_movements sm
+       INNER JOIN products p
+         ON p.id = sm.product_id
+        AND p.store_id = sm.store_id
+       INNER JOIN categories c
+         ON c.id = p.category_id
+      WHERE sm.store_id = :store_id
+        AND sm.type = 'out'
+        AND sm.created_at >= :month_start
+      GROUP BY p.id, p.name, c.name, p.quantity
+     HAVING total_sold > 0
+      ORDER BY total_sold DESC, p.name ASC
+      LIMIT 5"
+);
+$sellersStmt->execute([
+    ':store_id'    => $storeId,
+    ':month_start' => $monthStart,
+]);
+$topSellers = array_map(
+    static fn (array $row): array => [
+        'name'     => (string) $row['name'],
+        'outputs'  => (int) $row['total_sold'],
+        'category' => (string) $row['category'],
+        'stock'    => (int) $row['stock'],
+    ],
+    $sellersStmt->fetchAll()
+);
+
+// ---------------------------------------------------------------------
+// 3. Top 5 Parados (current calendar month, ONLY products with stock > 0)
+// ---------------------------------------------------------------------
+$idleStmt = $pdo->prepare(
+    "SELECT p.id,
+            p.name,
+            c.name AS category,
+            p.quantity AS stock,
+            COALESCE(SUM(sm.quantity), 0) AS total_sold
+       FROM products p
+       INNER JOIN categories c
+         ON c.id = p.category_id
+       LEFT JOIN stock_movements sm
+         ON sm.product_id = p.id
+        AND sm.store_id = p.store_id
+        AND sm.type = 'out'
+        AND sm.created_at >= :month_start
+      WHERE p.store_id = :store_id
+        AND p.quantity > 0
+      GROUP BY p.id, p.name, c.name, p.quantity
+      ORDER BY total_sold ASC, p.quantity DESC, p.name ASC
+      LIMIT 5"
+);
+$idleStmt->execute([
+    ':store_id'    => $storeId,
+    ':month_start' => $monthStart,
+]);
+$topIdle = array_map(
+    static fn (array $row): array => [
+        'name'     => (string) $row['name'],
+        'outputs'  => (int) $row['total_sold'],
+        'category' => (string) $row['category'],
+        'stock'    => (int) $row['stock'],
+    ],
+    $idleStmt->fetchAll()
+);
+
+$rankingData = [
+    'sellers' => [
+        'title'        => 'Top 5 Mais Vendidos (' . $currentMonthLabel . ')',
+        'markerClass'  => 'bg-[#E0F4FC] text-[#0F172A]',
+        'emptyMessage' => 'Nenhuma saída registrada neste mês ainda.',
+        'items'        => $topSellers,
+    ],
+    'idle' => [
+        'title'        => 'Top 5 Parados (' . $currentMonthLabel . ')',
+        'markerClass'  => 'bg-slate-100 text-[#334155]',
+        'emptyMessage' => 'Nenhum produto com estoque disponível encontrado.',
+        'items'        => $topIdle,
+    ],
+];
+
+$activePage      = 'dashboard';
+$pageTitle       = 'Dashboard — Visão Geral';
 $pageDescription = 'KLOP — Resumo do estoque e rankings do mês da ' . $user['store_name'] . '.';
-$flashMessages = get_flash_messages();
+$flashMessages   = get_flash_messages();
 
 require __DIR__ . '/includes/partials/head.php';
 require __DIR__ . '/includes/partials/app-nav.php';
@@ -27,7 +212,7 @@ require __DIR__ . '/includes/partials/app-nav.php';
       <header class="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between lg:mb-8">
         <div>
           <h1 class="text-2xl font-bold leading-tight tracking-tight text-[#0F172A]">Dashboard — Visão Geral</h1>
-          <p class="mt-1 text-sm text-[#64748B]">Resumo do estoque e movimentações de Dezembro/2026</p>
+          <p class="mt-1 text-sm text-[#64748B]">Resumo do estoque e movimentações de <?= e($currentMonthLabel) ?></p>
         </div>
 
         <div class="flex flex-col gap-3 sm:flex-row">
@@ -58,8 +243,8 @@ require __DIR__ . '/includes/partials/app-nav.php';
                   Zerados
                 </span>
                 <span class="flex items-baseline gap-1.5">
-                  <span class="text-4xl font-bold tabular-nums text-[#0F172A]">3</span>
-                  <span class="text-sm text-[#64748B]">produtos</span>
+                  <span class="text-4xl font-bold tabular-nums text-[#0F172A]"><?= $outCount ?></span>
+                  <span class="text-sm text-[#64748B]"><?= $outCount === 1 ? 'produto' : 'produtos' ?></span>
                 </span>
                 <span class="sr-only">— abrir pré-visualização de produtos zerados</span>
               </div>
@@ -76,8 +261,8 @@ require __DIR__ . '/includes/partials/app-nav.php';
                   Estoque Baixo
                 </span>
                 <span class="flex items-baseline gap-1.5">
-                  <span class="text-4xl font-bold tabular-nums text-[#0F172A]">7</span>
-                  <span class="text-sm text-[#64748B]">produtos</span>
+                  <span class="text-4xl font-bold tabular-nums text-[#0F172A]"><?= $lowCount ?></span>
+                  <span class="text-sm text-[#64748B]"><?= $lowCount === 1 ? 'produto' : 'produtos' ?></span>
                 </span>
                 <span class="sr-only">— entre 1 e 5 unidades, abrir pré-visualização</span>
               </div>
@@ -94,8 +279,8 @@ require __DIR__ . '/includes/partials/app-nav.php';
                   Estoque Normal
                 </span>
                 <span class="flex items-baseline gap-1.5">
-                  <span class="text-4xl font-bold tabular-nums text-[#0F172A]">42</span>
-                  <span class="text-sm text-[#64748B]">produtos</span>
+                  <span class="text-4xl font-bold tabular-nums text-[#0F172A]"><?= $normalCount ?></span>
+                  <span class="text-sm text-[#64748B]"><?= $normalCount === 1 ? 'produto' : 'produtos' ?></span>
                 </span>
                 <span class="sr-only">— mais de 5 unidades, abrir pré-visualização</span>
               </div>
@@ -160,7 +345,7 @@ require __DIR__ . '/includes/partials/app-nav.php';
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 id="idle-products-title" class="card-title text-lg font-bold text-[#0F172A]">Top 5 Parados</h2>
-                <span class="text-xs font-medium text-[#64748B]">Saídas no mês</span>
+                <span class="text-xs font-medium text-[#64748B]">Saídas no mês (com estoque disponível)</span>
               </div>
               <button type="button" data-copy-ranking="idle"
                       aria-label="Copiar resumo de Top 5 Parados"
@@ -191,9 +376,10 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 ?>
 
   <script>
-    // Dashboard interactive enhancements (no back-end yet)
+    // Dashboard interactive enhancements backed by real MySQL data (`controle`)
     (function () {
-      var TOTAL_PRODUCTS = 52;
+      var TOTAL_PRODUCTS = <?= $totalProducts ?>;
+      var STORE_NAME = <?= json_encode($user['store_name'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
       var BADGE_CONFIG = {
         out: {
@@ -213,71 +399,8 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         }
       };
 
-      var STOCK_PREVIEW_DATA = {
-        out: {
-          title: 'Produtos Zerados',
-          count: 3,
-          rule: 'itens com 0 unidades',
-          ctaLabel: 'Repor no Estoque',
-          href: 'products.php?status=out',
-          items: [
-            { name: 'Azeite de Oliva — 500ml', category: 'Mercearia', quantity: 0 },
-            { name: 'Fermento Químico — 100g', category: 'Mercearia', quantity: 0 },
-            { name: 'Sabão em Barra Neutro — 5 un', category: 'Limpeza', quantity: 0 }
-          ]
-        },
-        low: {
-          title: 'Produtos com Estoque Baixo',
-          count: 7,
-          rule: 'itens entre 1 e 5 unidades',
-          ctaLabel: 'Repor no Estoque',
-          href: 'products.php?status=low',
-          items: [
-            { name: 'Leite Integral — 1L', category: 'Bebidas', quantity: 2 },
-            { name: 'Café Moído — 500g', category: 'Mercearia', quantity: 4 },
-            { name: 'Detergente Neutro — 500ml', category: 'Limpeza', quantity: 5 },
-            { name: 'Papel Higiênico — 4 rolos', category: 'Higiene', quantity: 3 }
-          ]
-        },
-        normal: {
-          title: 'Produtos com Estoque Normal',
-          count: 42,
-          rule: 'itens com mais de 5 unidades',
-          ctaLabel: 'Ver no Estoque',
-          href: 'products.php?status=normal',
-          items: [
-            { name: 'Arroz Tipo 1 — 5kg', category: 'Mercearia', quantity: 28 },
-            { name: 'Feijão Carioca — 1kg', category: 'Mercearia', quantity: 19 },
-            { name: 'Óleo de Soja — 900ml', category: 'Mercearia', quantity: 15 },
-            { name: 'Açúcar Refinado — 1kg', category: 'Mercearia', quantity: 6 }
-          ]
-        }
-      };
-
-      var RANKING_DATA = {
-        sellers: {
-          title: 'Top 5 Mais Vendidos (Dezembro/2026)',
-          markerClass: 'bg-[#E0F4FC] text-[#0F172A]',
-          items: [
-            { name: 'Arroz Tipo 1 — 5kg', outputs: 148, category: 'Mercearia', stock: 28 },
-            { name: 'Feijão Carioca — 1kg', outputs: 121, category: 'Mercearia', stock: 19 },
-            { name: 'Óleo de Soja — 900ml', outputs: 96, category: 'Mercearia', stock: 15 },
-            { name: 'Leite Integral UHT — 1L', outputs: 88, category: 'Bebidas', stock: 2 },
-            { name: 'Café Torrado e Moído — 500g', outputs: 74, category: 'Mercearia', stock: 4 }
-          ]
-        },
-        idle: {
-          title: 'Top 5 Parados (Dezembro/2026)',
-          markerClass: 'bg-slate-100 text-[#334155]',
-          items: [
-            { name: 'Azeite Extra Virgem — 500ml', outputs: 0, category: 'Mercearia', stock: 0 },
-            { name: 'Fermento Químico — 100g', outputs: 0, category: 'Mercearia', stock: 0 },
-            { name: 'Palmito em Conserva — 300g', outputs: 1, category: 'Mercearia', stock: 8 },
-            { name: 'Milho Verde em Lata — 200g', outputs: 1, category: 'Mercearia', stock: 11 },
-            { name: 'Gelatina Sabor Uva — 20g', outputs: 2, category: 'Mercearia', stock: 14 }
-          ]
-        }
-      };
+      var STOCK_PREVIEW_DATA = <?= json_encode($stockPreviewData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+      var RANKING_DATA = <?= json_encode($rankingData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
       var ICON_CHEVRON = '<svg data-chevron class="size-4 shrink-0 text-[#64748B] transition-transform duration-200" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6-6"/></svg>';
       var ICON_CLOSE = '<svg class="size-4 shrink-0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
@@ -314,6 +437,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       }
 
       function formatPercent(count) {
+        if (TOTAL_PRODUCTS <= 0) return '0,0';
         return ((count / TOTAL_PRODUCTS) * 100).toFixed(1).replace('.', ',');
       }
 
@@ -376,19 +500,23 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         });
 
         var remaining = data.count - data.items.length;
-        var itemsHtml = data.items.map(function (item) {
-          return (
-            '<li class="flex items-center justify-between gap-3 py-2.5">' +
-              '<div class="min-w-0">' +
-                '<p class="truncate text-sm font-semibold text-[#0F172A]">' + escapeHtml(item.name) + '</p>' +
-                '<p class="text-xs text-[#64748B]">' + escapeHtml(item.category) + '</p>' +
-              '</div>' +
-              '<span class="shrink-0 text-sm font-bold tabular-nums ' + (item.quantity === 0 ? 'text-[#B91C1C]' : 'text-[#0F172A]') + '">' +
-                item.quantity + ' <span class="font-normal text-[#64748B]">un</span>' +
-              '</span>' +
-            '</li>'
-          );
-        }).join('');
+        var listHtml = data.items.length
+          ? '<ul class="mt-1 divide-y divide-slate-200">' +
+              data.items.map(function (item) {
+                return (
+                  '<li class="flex items-center justify-between gap-3 py-2.5">' +
+                    '<div class="min-w-0">' +
+                      '<p class="truncate text-sm font-semibold text-[#0F172A]">' + escapeHtml(item.name) + '</p>' +
+                      '<p class="text-xs text-[#64748B]">' + escapeHtml(item.category) + '</p>' +
+                    '</div>' +
+                    '<span class="shrink-0 text-sm font-bold tabular-nums ' + (item.quantity === 0 ? 'text-[#B91C1C]' : 'text-[#0F172A]') + '">' +
+                      item.quantity + ' <span class="font-normal text-[#64748B]">un</span>' +
+                    '</span>' +
+                  '</li>'
+                );
+              }).join('') +
+            '</ul>'
+          : '<p class="py-4 text-sm text-[#64748B]">Nenhum produto neste status no momento.</p>';
 
         var moreNote = remaining > 0
           ? '<p class="mt-2 text-xs text-[#64748B]">Mostrando ' + data.items.length + ' de ' + data.count + ' produtos neste status.</p>'
@@ -411,7 +539,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
               '</button>' +
             '</div>' +
           '</div>' +
-          '<ul class="mt-1 divide-y divide-slate-200">' + itemsHtml + '</ul>' +
+          listHtml +
           moreNote;
 
         previewPanel.hidden = false;
@@ -470,6 +598,14 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       // =====================================================
       function renderRankingList(container, key) {
         var data = RANKING_DATA[key];
+        if (!data.items.length) {
+          container.innerHTML =
+            '<li class="py-6 text-center text-sm text-[#64748B]">' +
+              escapeHtml(data.emptyMessage) +
+            '</li>';
+          return;
+        }
+
         container.innerHTML = data.items.map(function (item, idx) {
           var detailId = 'ranking-detail-' + key + '-' + idx;
           var statusKey = getStockStatus(item.stock);
@@ -558,7 +694,12 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
           var data = RANKING_DATA[key];
           if (!data) return;
 
-          var lines = [data.title + ' — ' + <?= json_encode($user['store_name'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>];
+          if (!data.items.length) {
+            showToast('Não há itens neste ranking para copiar.');
+            return;
+          }
+
+          var lines = [data.title + ' — ' + STORE_NAME];
           data.items.forEach(function (item, idx) {
             lines.push((idx + 1) + '. ' + item.name + ' (' + item.outputs + ' un)');
           });

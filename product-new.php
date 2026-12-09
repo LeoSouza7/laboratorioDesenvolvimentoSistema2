@@ -1,6 +1,8 @@
 <?php
 /**
  * KLOP — Cadastro de Produto (owner / manager).
+ * Conectado ao banco `controle` via PDO + padrão PRG + proteção CSRF.
+ * Define apenas o saldo inicial em `products` (sem gerar registro em `stock_movements`).
  */
 
 declare(strict_types=1);
@@ -8,10 +10,161 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/layout.php';
 
 $user = require_role(['owner', 'manager']);
-$activePage = 'products';
-$pageTitle = 'Cadastro de Produto';
+
+/** Normalizes product names: trims edges and collapses internal whitespace. */
+function normalize_product_name(string $raw): string
+{
+    return preg_replace('/\s+/u', ' ', trim($raw)) ?? '';
+}
+
+if (is_post()) {
+    $productName = normalize_product_name((string) ($_POST['name'] ?? ''));
+    $rawQuantity = trim((string) ($_POST['quantity'] ?? ''));
+    $categoryId  = (int) ($_POST['category_id'] ?? 0);
+
+    if (!verify_csrf()) {
+        flash_set('product_old', [
+            'name'        => $productName,
+            'quantity'    => $rawQuantity !== '' ? $rawQuantity : '0',
+            'category_id' => $categoryId,
+        ]);
+        flash_set('product_general_error', 'Sessão do formulário expirada. Tente salvar novamente.');
+        redirect('product-new.php');
+    }
+
+    $fieldErrors = [];
+
+    // 1. Product name + uniqueness inside the store
+    if ($productName === '') {
+        $fieldErrors['name'] = 'Informe o nome do produto.';
+    } elseif (mb_strlen($productName, 'UTF-8') > 150) {
+        $fieldErrors['name'] = 'O nome do produto deve ter no máximo 150 caracteres.';
+    } else {
+        $dupStmt = db()->prepare(
+            "SELECT id
+               FROM products
+              WHERE store_id = :store_id
+                AND (
+                      name = :exact_name
+                   OR REPLACE(REPLACE(name, '—', '-'), '–', '-') = REPLACE(REPLACE(:dash_name, '—', '-'), '–', '-')
+                )
+              LIMIT 1"
+        );
+        $dupStmt->execute([
+            ':store_id'   => $user['store_id'],
+            ':exact_name' => $productName,
+            ':dash_name'  => $productName,
+        ]);
+        if ($dupStmt->fetchColumn() !== false) {
+            $fieldErrors['name'] = 'Já existe um produto com este nome na sua loja. Atualize a quantidade dele na lista de estoque.';
+        }
+    }
+
+    // 2. Initial quantity (integer >= 0, within INT UNSIGNED range)
+    $quantity = 0;
+    if ($rawQuantity === '' || preg_match('/^\d+$/', $rawQuantity) !== 1 || (float) $rawQuantity > 4294967295) {
+        $fieldErrors['quantity'] = 'A quantidade inicial deve ser igual ou maior que zero.';
+    } else {
+        $quantity = (int) $rawQuantity;
+    }
+
+    // 3. Category must belong to the same store
+    if ($categoryId <= 0) {
+        $fieldErrors['category_id'] = 'Selecione uma categoria.';
+    } else {
+        $catCheckStmt = db()->prepare(
+            'SELECT id FROM categories WHERE id = :id AND store_id = :store_id LIMIT 1'
+        );
+        $catCheckStmt->execute([
+            ':id'       => $categoryId,
+            ':store_id' => $user['store_id'],
+        ]);
+        if ($catCheckStmt->fetchColumn() === false) {
+            $fieldErrors['category_id'] = 'Selecione uma categoria válida da sua loja.';
+        }
+    }
+
+    if ($fieldErrors) {
+        flash_set('product_old', [
+            'name'        => $productName,
+            'quantity'    => $rawQuantity,
+            'category_id' => $categoryId,
+        ]);
+        flash_set('product_errors', $fieldErrors);
+        redirect('product-new.php');
+    }
+
+    try {
+        db()->prepare(
+            'INSERT INTO products (store_id, category_id, name, quantity)
+             VALUES (:store_id, :category_id, :name, :quantity)'
+        )->execute([
+            ':store_id'    => $user['store_id'],
+            ':category_id' => $categoryId,
+            ':name'        => $productName,
+            ':quantity'    => $quantity,
+        ]);
+
+        flash('success', 'Produto "' . $productName . '" cadastrado com sucesso!');
+        redirect('products.php');
+    } catch (PDOException $exception) {
+        if ($exception->getCode() === '23000') {
+            flash_set('product_old', [
+                'name'        => $productName,
+                'quantity'    => (string) $quantity,
+                'category_id' => $categoryId,
+            ]);
+            flash_set('product_errors', [
+                'name' => 'Já existe um produto com este nome na sua loja. Atualize a quantidade dele na lista de estoque.',
+            ]);
+            redirect('product-new.php');
+        }
+
+        error_log('[KLOP] Failed to create product: ' . $exception->getMessage());
+        flash_set('product_old', [
+            'name'        => $productName,
+            'quantity'    => (string) $quantity,
+            'category_id' => $categoryId,
+        ]);
+        flash_set('product_general_error', 'Não foi possível salvar o produto. Tente novamente.');
+        redirect('product-new.php');
+    }
+}
+
+// Fetch real categories of the logged-in store
+$catStmt = db()->prepare(
+    'SELECT id, name FROM categories WHERE store_id = :store_id ORDER BY name ASC'
+);
+$catStmt->execute([':store_id' => $user['store_id']]);
+$storeCategories = $catStmt->fetchAll();
+
+// Fetch existing product names of the store to power real-time duplicate validation in JS
+$existingStmt = db()->prepare(
+    'SELECT name FROM products WHERE store_id = :store_id ORDER BY name ASC'
+);
+$existingStmt->execute([':store_id' => $user['store_id']]);
+$existingProductNames = array_map(
+    static fn (array $row): string => (string) $row['name'],
+    $existingStmt->fetchAll()
+);
+
+$productOld          = (array) flash_get('product_old', []);
+$productErrors       = (array) flash_get('product_errors', []);
+$productGeneralError = (string) flash_get('product_general_error', '');
+
+$oldName       = (string) ($productOld['name'] ?? '');
+$oldQuantity   = array_key_exists('quantity', $productOld) ? (string) $productOld['quantity'] : '0';
+$oldCategoryId = (int) ($productOld['category_id'] ?? 0);
+
+$alertMessages = array_values($productErrors);
+if ($productGeneralError !== '') {
+    array_unshift($alertMessages, $productGeneralError);
+}
+
+$activePage      = 'products';
+$pageTitle       = 'Cadastro de Produto';
 $pageDescription = 'KLOP — Cadastre um novo produto no estoque da ' . $user['store_name'] . '.';
-$flashMessages = get_flash_messages();
+$flashMessages   = get_flash_messages();
 
 require __DIR__ . '/includes/partials/head.php';
 require __DIR__ . '/includes/partials/app-nav.php';
@@ -35,10 +188,48 @@ require __DIR__ . '/includes/partials/app-nav.php';
         <div class="card-body p-5 sm:p-6">
           <h2 id="product-form-title" class="sr-only">Dados do novo produto</h2>
 
-          <!-- Error alert area, announced by screen readers -->
-          <div id="form-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-5"></div>
+<?php if (!$storeCategories): ?>
+          <!-- Friendly empty-state when the store has no categories yet -->
+          <div class="flex items-start gap-3 rounded-lg border border-[#D97706]/30 bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
+            <svg class="mt-0.5 size-5 shrink-0 text-[#D97706]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.67c.955 0 1.845.467 2.39 1.247l.105.16 8.114 13.548a2.914 2.914 0 0 1-2.307 4.363l-.195.008H3.882a2.914 2.914 0 0 1-2.582-4.2l.099-.185 8.11-13.538A2.91 2.91 0 0 1 12 1.67M12.01 15l-.127.007a1 1 0 0 0 0 1.986L12 17l.127-.007a1 1 0 0 0 0-1.986zM12 8a1 1 0 0 0-.993.883L11 9v4l.007.117a1 1 0 0 0 1.986 0L13 13V9l-.007-.117A1 1 0 0 0 12 8"/></svg>
+            <div>
+              <p class="font-semibold">Nenhuma categoria cadastrada na sua loja.</p>
+              <p class="mt-1">Antes de cadastrar o primeiro produto, crie ao menos uma categoria em Gestão da Loja.</p>
+            </div>
+          </div>
 
-          <form id="product-form" action="products.php" method="post" novalidate class="flex flex-col gap-5">
+          <div class="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <a href="products.php"
+               class="btn btn-outline min-h-11 h-auto rounded-lg border-slate-300 bg-white px-5 text-base font-medium text-[#0F172A] hover:border-slate-400 hover:bg-slate-50 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
+              Voltar ao Estoque
+            </a>
+            <a href="settings.php"
+               class="btn btn-primary min-h-11 h-auto rounded-lg border-[#00ABE4] bg-[#00ABE4] px-5 text-base font-semibold text-[#0F172A] shadow-sm hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2">
+              <span aria-hidden="true" class="text-lg leading-none">+</span>
+              Cadastrar Categoria
+            </a>
+          </div>
+<?php else: ?>
+          <!-- Error alert area, announced by screen readers -->
+          <div id="form-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-5"><?php if ($alertMessages): ?>
+            <div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]">
+              <svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>
+<?php if (count($alertMessages) === 1): ?>
+              <p class="font-medium"><?= e($alertMessages[0]) ?></p>
+<?php else: ?>
+              <div>
+                <p class="font-semibold">Corrija os campos abaixo antes de salvar:</p>
+                <ul class="mt-1 list-disc pl-4">
+<?php foreach ($alertMessages as $msg): ?>
+                  <li><?= e($msg) ?></li>
+<?php endforeach; ?>
+                </ul>
+              </div>
+<?php endif; ?>
+            </div>
+<?php endif; ?></div>
+
+          <form id="product-form" action="product-new.php" method="post" novalidate class="flex flex-col gap-5">
             <?= csrf_field() ?>
 
             <!-- Field 1: Product name -->
@@ -46,15 +237,16 @@ require __DIR__ . '/includes/partials/app-nav.php';
               <label for="product-name" class="mb-1.5 block text-sm font-semibold text-[#0F172A]">
                 Nome do Produto
               </label>
-              <input id="product-name" name="name" type="text" required
+              <input id="product-name" name="name" type="text" maxlength="150" required
                      autocomplete="off"
-                     placeholder="Ex: Arroz Tipo 1 - 5kg"
-                     aria-describedby="product-name-help product-name-error"
+                     value="<?= e($oldName) ?>"
+                     placeholder="Ex: Arroz Tipo 1 — 5kg"
+                     aria-describedby="product-name-help product-name-error"<?= isset($productErrors['name']) ? ' aria-invalid="true"' : '' ?>
                      class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
               <p id="product-name-help" class="mt-1.5 text-xs text-[#64748B]">
                 Não é permitido cadastrar dois produtos com o mesmo nome na loja.
               </p>
-              <p id="product-name-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+              <p id="product-name-error" class="mt-1.5 <?= isset($productErrors['name']) ? '' : 'hidden ' ?>text-sm text-[#B91C1C]"><?= e($productErrors['name'] ?? '') ?></p>
             </div>
 
             <!-- Field 2: Initial quantity -->
@@ -67,10 +259,10 @@ require __DIR__ . '/includes/partials/app-nav.php';
               </div>
               <input id="product-quantity" name="quantity" type="number" min="0" step="1"
                      inputmode="numeric" required
-                     value="0" placeholder="10"
-                     aria-describedby="product-quantity-error"
+                     value="<?= e($oldQuantity) ?>" placeholder="10"
+                     aria-describedby="product-quantity-error"<?= isset($productErrors['quantity']) ? ' aria-invalid="true"' : '' ?>
                      class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base tabular-nums text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
-              <p id="product-quantity-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+              <p id="product-quantity-error" class="mt-1.5 <?= isset($productErrors['quantity']) ? '' : 'hidden ' ?>text-sm text-[#B91C1C]"><?= e($productErrors['quantity'] ?? '') ?></p>
             </div>
 
             <!-- Field 3: Category -->
@@ -79,19 +271,20 @@ require __DIR__ . '/includes/partials/app-nav.php';
                 Categoria
               </label>
               <div class="relative">
-                <select id="product-category" name="category" required
-                        aria-describedby="product-category-error"
+                <select id="product-category" name="category_id" required
+                        aria-describedby="product-category-error"<?= isset($productErrors['category_id']) ? ' aria-invalid="true"' : '' ?>
                         class="block min-h-11 h-12 w-full appearance-none rounded-lg border border-slate-300 bg-white pl-3.5 pr-10 text-base text-[#0F172A] transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626] cursor-pointer">
-                  <option value="Mercearia">Mercearia</option>
-                  <option value="Bebidas">Bebidas</option>
-                  <option value="Limpeza">Limpeza</option>
-                  <option value="Higiene">Higiene</option>
-                  <option value="Hortifruti">Hortifruti</option>
+<?php foreach ($storeCategories as $cat):
+    $catId = (int) $cat['id'];
+    $isSelected = $oldCategoryId === $catId;
+?>
+                  <option value="<?= $catId ?>"<?= $isSelected ? ' selected' : '' ?>><?= e($cat['name']) ?></option>
+<?php endforeach; ?>
                 </select>
                 <!-- Icon: chevron down -->
                 <svg class="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-[#64748B]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6-6"/></svg>
               </div>
-              <p id="product-category-error" class="mt-1.5 hidden text-sm text-[#B91C1C]"></p>
+              <p id="product-category-error" class="mt-1.5 <?= isset($productErrors['category_id']) ? '' : 'hidden ' ?>text-sm text-[#B91C1C]"><?= e($productErrors['category_id'] ?? '') ?></p>
             </div>
 
             <!-- Action buttons -->
@@ -108,6 +301,7 @@ require __DIR__ . '/includes/partials/app-nav.php';
               </button>
             </div>
           </form>
+<?php endif; ?>
         </div>
       </section>
     </div>
@@ -125,18 +319,12 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 ?>
 
   <script>
-    // Product creation prototype: client-side validation + simulated save (no back-end yet)
+    // Product creation: client-side validation + real POST submission to PHP (PRG + CSRF)
     (function () {
-      var EXISTING_PRODUCTS = [
-        'Arroz Tipo 1 - 5kg',
-        'Feijão Carioca - 1kg',
-        'Café Moído - 500g',
-        'Azeite de Oliva - 500ml',
-        'Leite Integral - 1L',
-        'Açúcar Refinado - 1kg',
-        'Fermento Químico - 100g',
-        'Detergente Neutro - 500ml'
-      ];
+      var form = document.getElementById('product-form');
+      if (!form) return;
+
+      var EXISTING_PRODUCTS = <?= json_encode($existingProductNames, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
       var STATUS_PREVIEW_CONFIG = {
         out: {
@@ -161,7 +349,6 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 
       var BLOCKED_QUANTITY_KEYS = ['-', '+', 'e', 'E', '.', ','];
 
-      var form = document.getElementById('product-form');
       var nameInput = document.getElementById('product-name');
       var quantityInput = document.getElementById('product-quantity');
       var quantityPreview = document.getElementById('quantity-status-preview');
@@ -171,24 +358,22 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       var submitPlus = document.getElementById('product-submit-plus');
       var submitLabel = document.getElementById('product-submit-label');
       var feedback = document.getElementById('form-feedback');
-      var toastRegion = document.getElementById('toast-region');
 
       var NAME_DEBOUNCE_MS = 250;
-      var SAVE_DELAY_MS = 800;
-      var REDIRECT_DELAY_MS = 1200;
       var isSubmitting = false;
       var nameDebounceTimer = null;
       var lastPreviewStatus = null;
 
       var ICON_ERROR = '<svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>';
-      var ICON_SUCCESS = '<svg class="size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>';
+
+      function cleanSpaces(text) {
+        return text.trim().replace(/\s+/g, ' ');
+      }
 
       function normalizeName(text) {
-        return text
-          .trim()
+        return cleanSpaces(text)
           .toLowerCase()
-          .replace(/[—–]/g, '-')
-          .replace(/\s+/g, ' ');
+          .replace(/[—–]/g, '-');
       }
 
       var existingNormalized = EXISTING_PRODUCTS.map(normalizeName);
@@ -217,17 +402,6 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         feedback.innerHTML = '';
       }
 
-      function showSuccessToast(productName) {
-        toastRegion.innerHTML =
-          '<div class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-[#166534] shadow-lg">' +
-            ICON_SUCCESS +
-            '<div class="min-w-0 flex-1">' +
-              '<p class="text-sm font-semibold">Produto cadastrado com sucesso!</p>' +
-              '<p class="truncate text-xs text-[#166534]/90">' + escapeHtml(productName) + ' — redirecionando para o estoque...</p>' +
-            '</div>' +
-          '</div>';
-      }
-
       function setFieldError(input, errorId, message) {
         var errorEl = document.getElementById(errorId);
         if (message) {
@@ -247,8 +421,9 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
       }
 
       function validateName() {
-        var raw = nameInput.value.trim();
+        var raw = cleanSpaces(nameInput.value);
         if (!raw) return 'Informe o nome do produto.';
+        if (raw.length > 150) return 'O nome do produto deve ter no máximo 150 caracteres.';
         if (isDuplicateName(raw)) {
           return 'Já existe um produto com este nome na sua loja. Atualize a quantidade dele na lista de estoque.';
         }
@@ -306,10 +481,10 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
           '</span>';
       }
 
-      // ---------- 1. Blur validation (with .trim() on name) ----------
+      // ---------- 1. Blur validation (normalizing whitespace on name) ----------
       nameInput.addEventListener('blur', function () {
         if (nameDebounceTimer) window.clearTimeout(nameDebounceTimer);
-        nameInput.value = nameInput.value.trim();
+        nameInput.value = cleanSpaces(nameInput.value);
         setFieldError(nameInput, 'product-name-error', validateName());
         clearGeneralFeedbackIfValid();
       });
@@ -329,7 +504,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
         clearGeneralFeedbackIfValid();
 
         nameDebounceTimer = window.setTimeout(function () {
-          var raw = nameInput.value.trim();
+          var raw = cleanSpaces(nameInput.value);
           if (raw && isDuplicateName(raw)) {
             setFieldError(nameInput, 'product-name-error', validateName());
           } else if (nameInput.hasAttribute('aria-invalid')) {
@@ -401,11 +576,13 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 
       // ---------- Submit ----------
       form.addEventListener('submit', function (event) {
-        event.preventDefault();
-        if (isSubmitting) return;
+        if (isSubmitting) {
+          event.preventDefault();
+          return;
+        }
         if (nameDebounceTimer) window.clearTimeout(nameDebounceTimer);
 
-        nameInput.value = nameInput.value.trim();
+        nameInput.value = cleanSpaces(nameInput.value);
         var nameError = validateName();
         var quantityError = validateQuantity();
         var categoryError = validateCategory();
@@ -416,6 +593,7 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
 
         var errors = [nameError, quantityError, categoryError].filter(Boolean);
         if (errors.length) {
+          event.preventDefault();
           showErrorAlert(errors);
           if (nameError) nameInput.focus();
           else if (quantityError) quantityInput.focus();
@@ -423,22 +601,13 @@ require __DIR__ . '/includes/partials/footer-scripts.php';
           return;
         }
 
-        // Simulated save
+        // Valid: show loading state and allow the real POST request to submit to PHP
         isSubmitting = true;
         clearFeedback();
         setLoading(true);
-
-        var savedName = nameInput.value.trim();
-
-        window.setTimeout(function () {
-          showSuccessToast(savedName);
-          window.setTimeout(function () {
-            window.location.href = 'products.php';
-          }, REDIRECT_DELAY_MS);
-        }, SAVE_DELAY_MS);
       });
 
-      // Initial traffic light badge for default value "0"
+      // Initial traffic light badge for current value (default "0" or preserved old input)
       updateQuantityPreview();
     })();
   </script>
