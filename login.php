@@ -1,60 +1,77 @@
-<!DOCTYPE html>
-<html lang="pt-BR" data-theme="light">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Entrar | KLOP</title>
-  <meta name="description" content="KLOP — Acesse o painel da sua loja para controlar o estoque." />
+<?php
+/**
+ * KLOP — Tela de Login (única página pública).
+ * Autentica via PDO + password_verify() com proteção CSRF e padrão PRG.
+ */
 
-  <!-- Font: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+declare(strict_types=1);
 
-  <!-- FlyonUI (precompiled component CSS via CDN) -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flyonui@2/flyonui.min.css" />
+require_once __DIR__ . '/includes/auth.php';
 
-  <!-- Tailwind CSS v4 (browser build, no compilation step required) -->
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+redirect_if_authenticated();
 
-  <style type="text/tailwindcss">
-    @theme {
-      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    }
-  </style>
+if (is_post()) {
+    $email = trim((string) ($_POST['email'] ?? ''));
+    $password = (string) ($_POST['password'] ?? '');
 
-  <style>
-    /* Map FlyonUI theme tokens to the KLOP official palette */
-    html[data-theme="light"] {
-      --color-primary: #00ABE4;
-      /* Dark text on the primary color keeps WCAG AA contrast (6.7:1) */
-      --color-primary-content: #0F172A;
-      --color-base-100: #FFFFFF;
-      --color-base-200: #E9F1FA;
-      --color-base-content: #0F172A;
+    if (!verify_csrf()) {
+        flash_set('login_email', $email);
+        flash_set('login_errors', ['Sessão do formulário expirada. Tente entrar novamente.']);
+        redirect('login.php');
     }
 
-    body {
-      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    $errors = [];
+    if ($email === '') {
+        $errors[] = 'Informe o seu e-mail.';
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Informe um e-mail válido (ex.: dono@merceariasaojose.com.br).';
     }
 
-    /* Respect users who prefer reduced motion */
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        transition-duration: 0.01ms !important;
-        animation-duration: 0.01ms !important;
-      }
+    if ($password === '') {
+        $errors[] = 'Informe a sua senha.';
     }
-  </style>
-</head>
 
-<body class="min-h-screen bg-[#E9F1FA] text-[#0F172A] antialiased">
+    if (!$errors) {
+        $stmt = db()->prepare(
+            'SELECT u.id, u.store_id, u.name, u.email, u.password_hash, u.role, s.name AS store_name
+               FROM users u
+               INNER JOIN stores s ON s.id = u.store_id
+              WHERE u.email = :email
+              LIMIT 1'
+        );
+        $stmt->execute([':email' => $email]);
+        $userRow = $stmt->fetch();
 
-  <!-- Skip link: first Tab stop for keyboard users -->
-  <a href="#main-content"
-     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-[#0F172A] focus:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4]">
-    Pular para o conteúdo principal
-  </a>
+        if ($userRow !== false && password_verify($password, (string) $userRow['password_hash'])) {
+            if (password_needs_rehash((string) $userRow['password_hash'], PASSWORD_DEFAULT)) {
+                db()->prepare('UPDATE users SET password_hash = :hash WHERE id = :id')
+                    ->execute([
+                        ':hash' => password_hash($password, PASSWORD_DEFAULT),
+                        ':id'   => (int) $userRow['id'],
+                    ]);
+            }
+
+            login_user($userRow);
+            redirect(home_path_for_role((string) $userRow['role']));
+        }
+
+        $errors[] = 'E-mail ou senha incorretos.';
+    }
+
+    flash_set('login_email', $email);
+    flash_set('login_errors', $errors);
+    redirect('login.php');
+}
+
+$oldEmail = (string) flash_get('login_email', '');
+$loginErrors = (array) flash_get('login_errors', []);
+$flashMessages = get_flash_messages();
+
+$pageTitle = 'Entrar';
+$pageDescription = 'KLOP — Acesse o painel da sua loja para controlar o estoque.';
+
+require __DIR__ . '/includes/partials/head.php';
+?>
 
   <!-- Public page: no sidebar and no bottom navigation -->
   <main id="main-content" tabindex="-1"
@@ -75,16 +92,51 @@
           </p>
         </header>
 
-        <!-- Feedback area (error / success), announced by screen readers -->
-        <div id="form-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-5"></div>
+        <!-- Feedback area (error / success / info), announced by screen readers -->
+        <div id="form-feedback" aria-live="polite" aria-atomic="true" class="empty:hidden mb-5"><?php
+if ($loginErrors): ?>
+          <div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]">
+            <svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>
+            <div>
+              <p class="font-semibold">Não foi possível entrar.</p>
+              <ul class="mt-1 list-disc pl-4">
+<?php foreach ($loginErrors as $errorMsg): ?>
+                <li><?= e($errorMsg) ?></li>
+<?php endforeach; ?>
+              </ul>
+            </div>
+          </div>
+<?php elseif ($flashMessages): ?>
+<?php foreach ($flashMessages as $flash):
+        $flashType = $flash['type'] ?? 'info';
+        if ($flashType === 'error'): ?>
+          <div class="flex items-start gap-3 rounded-lg border border-[#DC2626]/30 bg-[#FEE2E2] px-4 py-3 text-sm font-semibold text-[#B91C1C]">
+            <svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>
+            <p><?= e($flash['message'] ?? '') ?></p>
+          </div>
+<?php elseif ($flashType === 'success'): ?>
+          <div class="flex items-start gap-3 rounded-lg border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-sm font-semibold text-[#166534]">
+            <svg class="mt-0.5 size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>
+            <p><?= e($flash['message'] ?? '') ?></p>
+          </div>
+<?php else: ?>
+          <div class="flex items-start gap-3 rounded-lg border border-[#00ABE4]/30 bg-[#E0F4FC] px-4 py-3 text-sm font-semibold text-[#0F172A]">
+            <svg class="mt-0.5 size-5 shrink-0 text-[#00ABE4]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 9h-1a1 1 0 0 0 0 2v3a1 1 0 0 0 1 1h1a1 1 0 1 0 0-2v-3a1 1 0 0 0-1-1m.01-3h-.01a1 1 0 0 0 0 2h.01a1 1 0 0 0 0-2"/></svg>
+            <p><?= e($flash['message'] ?? '') ?></p>
+          </div>
+<?php endif; ?>
+<?php endforeach; ?>
+<?php endif; ?></div>
 
-        <form id="login-form" action="dashboard.html" method="post" novalidate class="flex flex-col gap-5">
+        <form id="login-form" action="login.php" method="post" novalidate class="flex flex-col gap-5">
+          <?= csrf_field() ?>
 
           <!-- Email field -->
           <div>
             <label for="login-email" class="mb-1.5 block text-sm font-medium text-[#0F172A]">E-mail</label>
             <input id="login-email" name="email" type="email" required
                    autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false"
+                   value="<?= e($oldEmail) ?>"
                    placeholder="dono@merceariasaojose.com.br"
                    aria-describedby="login-email-error"
                    class="block min-h-11 h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4] aria-invalid:border-[#DC2626]" />
@@ -128,7 +180,7 @@
   <script src="https://cdn.jsdelivr.net/npm/flyonui@2/dist/index.js" defer></script>
 
   <script>
-    // Login prototype: client-side validation + simulated authentication (no back-end yet)
+    // Login: client-side validation + real POST submission to PHP
     (function () {
       var form = document.getElementById('login-form');
       var emailInput = document.getElementById('login-email');
@@ -141,14 +193,11 @@
       var feedback = document.getElementById('form-feedback');
 
       var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-      var LOADING_DELAY_MS = 1200;
-      var REDIRECT_DELAY_MS = 1200;
       var isSubmitting = false;
       var isCapsLockVisible = false;
 
       var ICON_ERROR = '<svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>';
       var ICON_WARNING = '<svg class="size-4 shrink-0 text-[#D97706]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.67c.955 0 1.845.467 2.39 1.247l.105.16 8.114 13.548a2.914 2.914 0 0 1-2.307 4.363l-.195.008H3.882a2.914 2.914 0 0 1-2.582-4.2l.099-.185 8.11-13.538A2.91 2.91 0 0 1 12 1.67M12.01 15l-.127.007a1 1 0 0 0 0 1.986L12 17l.127-.007a1 1 0 0 0 0-1.986zM12 8a1 1 0 0 0-.993.883L11 9v4l.007.117a1 1 0 0 0 1.986 0L13 13V9l-.007-.117A1 1 0 0 0 12 8"/></svg>';
-      var ICON_SUCCESS = '<svg class="mt-0.5 size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>';
 
       // ---------- Password visibility toggle ----------
       function setPasswordVisibility(show) {
@@ -208,13 +257,6 @@
             ICON_ERROR +
             '<div><p class="font-semibold">Não foi possível entrar.</p>' +
             '<ul class="mt-1 list-disc pl-4">' + items + '</ul></div>' +
-          '</div>';
-      }
-
-      function showSuccess(message) {
-        feedback.innerHTML =
-          '<div class="flex items-start gap-3 rounded-lg border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-sm font-semibold text-[#166534]">' +
-            ICON_SUCCESS + '<p>' + escapeHtml(message) + '</p>' +
           '</div>';
       }
 
@@ -291,8 +333,10 @@
 
       // ---------- Submit ----------
       form.addEventListener('submit', function (event) {
-        event.preventDefault();
-        if (isSubmitting) return;
+        if (isSubmitting) {
+          event.preventDefault();
+          return;
+        }
 
         emailInput.value = emailInput.value.trim();
         var emailError = validateEmail();
@@ -302,27 +346,19 @@
 
         var errors = [emailError, passwordError].filter(Boolean);
         if (errors.length) {
+          event.preventDefault();
           showError(errors);
           // Move focus to the first invalid field
           (emailError ? emailInput : passwordInput).focus();
           return;
         }
 
-        // Simulated authentication: hide password & secondary warnings on valid submit
+        // Valid: hide password & secondary warnings, show loading and let the real POST submit
         isSubmitting = true;
         setPasswordVisibility(false);
         setCapsLockWarning(false);
         clearFeedback();
         setLoading(true);
-
-        window.setTimeout(function () {
-          showSuccess('Login realizado com sucesso! Redirecionando para o painel...');
-          submitLabel.textContent = 'Redirecionando...';
-
-          window.setTimeout(function () {
-            window.location.href = 'dashboard.html';
-          }, REDIRECT_DELAY_MS);
-        }, LOADING_DELAY_MS);
       });
     })();
   </script>
