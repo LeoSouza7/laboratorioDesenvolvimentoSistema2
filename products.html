@@ -160,6 +160,22 @@
         </a>
       </div>
 
+      <!-- Quick search bar (real-time filter by name or category) -->
+      <div class="mb-4">
+        <label for="product-search" class="sr-only">Buscar produto por nome ou categoria</label>
+        <div class="relative">
+          <!-- Icon: search -->
+          <svg class="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-[#64748B]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></svg>
+          <input id="product-search" type="search" autocomplete="off"
+                 placeholder="Buscar por produto ou categoria... (pressione /)"
+                 class="block min-h-11 h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-12 text-base text-[#0F172A] placeholder:text-slate-400 shadow-sm transition-colors hover:border-slate-400 outline-none focus-visible:border-[#00ABE4] focus-visible:ring-2 focus-visible:ring-[#00ABE4]" />
+          <button type="button" id="clear-search" aria-label="Limpar busca"
+                  class="hidden absolute right-1 top-1/2 size-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:bg-slate-100 hover:text-[#0F172A] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer">
+            <svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
       <!-- Product inventory section -->
       <section aria-labelledby="inventory-list-title">
         <h2 id="inventory-list-title" class="sr-only">Lista de produtos em estoque</h2>
@@ -290,18 +306,40 @@
 
       var ICON_MINUS = '<svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>';
       var ICON_PLUS = '<svg class="size-5" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
+      var ICON_ERROR = '<svg class="mt-0.5 size-5 shrink-0 text-[#DC2626]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 13a1 1 0 0 0-.993.883L11 16l.007.127a1 1 0 0 0 1.986 0L13 16.01l-.007-.127A1 1 0 0 0 12 15m0-8a1 1 0 0 0-.993.883L11 8v4l.007.117a1 1 0 0 0 1.986 0L13 12V8l-.007-.117A1 1 0 0 0 12 7"/></svg>';
+      var ICON_SUCCESS = '<svg class="mt-0.5 size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>';
+      var ICON_INFO = '<svg class="mt-0.5 size-5 shrink-0 text-[#00ABE4]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 9h-1a1 1 0 0 0 0 2v3a1 1 0 0 0 1 1h1a1 1 0 1 0 0-2v-3a1 1 0 0 0-1-1m.01-3h-.01a1 1 0 0 0 0 2h.01a1 1 0 0 0 0-2"/></svg>';
+
+      var CLICK_COOLDOWN_MS = 250;
+      var SEARCH_DEBOUNCE_MS = 150;
+      var TOAST_DURATION_MS = 3000;
 
       var desktopBody = document.getElementById('desktop-product-rows');
       var mobileList = document.getElementById('mobile-product-cards');
       var toastRegion = document.getElementById('toast-region');
       var filterBanner = document.getElementById('status-filter-banner');
       var filterLabel = document.getElementById('status-filter-label');
+      var searchInput = document.getElementById('product-search');
+      var clearSearchButton = document.getElementById('clear-search');
+
+      var lastActionTimestamp = {};
+      var lastMovement = null;
       var toastTimer = null;
+      var searchTimer = null;
+      var currentQuery = '';
 
       function getStockStatus(quantity) {
         if (quantity <= 0) return 'out';
         if (quantity <= 5) return 'low';
         return 'normal';
+      }
+
+      function normalizeSearch(text) {
+        return text
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim();
       }
 
       function escapeHtml(text) {
@@ -318,10 +356,10 @@
       // Check optional ?status=out|low|normal filter from Dashboard links
       var params = new URLSearchParams(window.location.search);
       var statusFilter = params.get('status');
-      var visibleProducts = products;
+      var baseProducts = products;
 
       if (statusFilter && STATUS_CONFIG[statusFilter]) {
-        visibleProducts = products.filter(function (item) {
+        baseProducts = products.filter(function (item) {
           return getStockStatus(item.quantity) === statusFilter;
         });
         filterLabel.textContent = STATUS_CONFIG[statusFilter].filterLabel;
@@ -329,8 +367,34 @@
         filterBanner.classList.add('flex');
       }
 
-      // Initial render (subsequent clicks update DOM nodes in place to preserve keyboard focus)
-      function renderInitialList() {
+      function getFilteredProducts() {
+        var term = normalizeSearch(currentQuery);
+        if (!term) return baseProducts;
+        return baseProducts.filter(function (item) {
+          return (
+            normalizeSearch(item.name).indexOf(term) !== -1 ||
+            normalizeSearch(item.category).indexOf(term) !== -1
+          );
+        });
+      }
+
+      // Render desktop table & mobile cards (movement clicks update DOM nodes in place to preserve focus)
+      function renderList() {
+        var visibleProducts = getFilteredProducts();
+
+        if (!visibleProducts.length) {
+          var safeQuery = escapeHtml(currentQuery.trim());
+          desktopBody.innerHTML =
+            '<tr><td colspan="5" class="px-6 py-10 text-center text-sm text-[#64748B]">' +
+              'Nenhum produto encontrado para <strong class="font-semibold text-[#0F172A]">"' + safeQuery + '"</strong>.' +
+            '</td></tr>';
+          mobileList.innerHTML =
+            '<li class="card rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-[#64748B] shadow-sm">' +
+              'Nenhum produto encontrado para <strong class="font-semibold text-[#0F172A]">"' + safeQuery + '"</strong>.' +
+            '</li>';
+          return;
+        }
+
         var desktopHtml = '';
         var mobileHtml = '';
 
@@ -342,10 +406,10 @@
           var badgeHtml = buildBadgeHtml(product.quantity);
 
           var minusBaseClasses =
-            'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-[#0F172A] transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate-300 disabled:hover:bg-slate-50 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer';
+            'inline-flex min-h-11 min-w-11 touch-manipulation select-none items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-[#0F172A] transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate-300 disabled:hover:bg-slate-50 outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer';
 
           var plusBaseClasses =
-            'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[#00ABE4] bg-[#00ABE4] text-[#0F172A] shadow-sm transition-colors hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer';
+            'inline-flex min-h-11 min-w-11 touch-manipulation select-none items-center justify-center rounded-lg border border-[#00ABE4] bg-[#00ABE4] text-[#0F172A] shadow-sm transition-colors hover:border-[#0098CC] hover:bg-[#0098CC] outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] focus-visible:ring-offset-2 cursor-pointer';
 
           // Desktop table row
           desktopHtml +=
@@ -353,7 +417,7 @@
               '<td class="px-6 py-4 whitespace-nowrap" data-badge-slot>' + badgeHtml + '</td>' +
               '<td class="px-6 py-4 text-base font-semibold text-[#0F172A]">' + safeName + '</td>' +
               '<td class="px-6 py-4 text-sm text-[#64748B]">' + safeCategory + '</td>' +
-              '<td class="px-6 py-4 text-right whitespace-nowrap">' +
+              '<td class="px-6 py-4 text-right whitespace-nowrap select-none">' +
                 '<span data-quantity-value class="text-lg font-bold tabular-nums ' + qtyColorClass + '">' + product.quantity + '</span>' +
               '</td>' +
               '<td class="px-6 py-4 whitespace-nowrap">' +
@@ -383,7 +447,7 @@
                     (isZero ? ' disabled' : '') +
                     ' aria-label="Remover 1 unidade de ' + safeName + '"' +
                     ' class="size-12 ' + minusBaseClasses + '">' + ICON_MINUS + '</button>' +
-                  '<div class="flex flex-col items-center">' +
+                  '<div class="flex flex-col items-center select-none">' +
                     '<span data-quantity-value class="text-2xl font-bold leading-none tabular-nums ' + qtyColorClass + '">' + product.quantity + '</span>' +
                     '<span class="mt-1 text-xs text-[#64748B]">em estoque</span>' +
                   '</div>' +
@@ -429,39 +493,89 @@
         }
       }
 
-      function showToast(action, product) {
-        var isEntry = action === 'increment';
-        var title = isEntry ? 'Entrada registrada (+1)' : 'Saída registrada (-1)';
-        var accentIcon = isEntry
-          ? '<svg class="size-5 shrink-0 text-[#16A34A]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3.34a10 10 0 1 1-14.995 8.984L2 12l.005-.324A10 10 0 0 1 17 3.34m-1.293 5.953a1 1 0 0 0-1.32-.083l-.094.083L11 12.585l-1.293-1.292-.094-.083a1 1 0 0 0-1.403 1.403l.083.094 2 2 .094.083a1 1 0 0 0 1.226 0l.094-.083 4-4 .083-.094a1 1 0 0 0-.083-1.32"/></svg>'
-          : '<svg class="size-5 shrink-0 text-[#00ABE4]" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2m0 9h-1a1 1 0 0 0 0 2v3a1 1 0 0 0 1 1h1a1 1 0 1 0 0-2v-3a1 1 0 0 0-1-1m.01-3h-.01a1 1 0 0 0 0 2h.01a1 1 0 0 0 0-2"/></svg>';
-
+      // =====================================================
+      // 4 & 5. TOAST WITH UNDO BUTTON + ZERO-STOCK ALERT
+      // =====================================================
+      function showToast(options) {
         if (toastTimer) {
           window.clearTimeout(toastTimer);
         }
 
+        var boxClasses = 'border-slate-200 bg-white text-[#0F172A]';
+        var subtitleClass = 'text-[#64748B]';
+        var undoBtnClasses = 'text-[#0F172A] hover:bg-slate-100';
+        var iconHtml = ICON_INFO;
+
+        if (options.variant === 'danger') {
+          boxClasses = 'border-[#DC2626]/30 bg-[#FEE2E2] text-[#B91C1C]';
+          subtitleClass = 'text-[#B91C1C]/90';
+          undoBtnClasses = 'text-[#B91C1C] hover:bg-white/60';
+          iconHtml = ICON_ERROR;
+        } else if (options.variant === 'success') {
+          iconHtml = ICON_SUCCESS;
+        }
+
+        var undoHtml = options.allowUndo
+          ? '<button type="button" data-undo-movement' +
+              ' class="inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-xs font-bold underline decoration-[#00ABE4] decoration-2 underline-offset-4 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#00ABE4] cursor-pointer ' + undoBtnClasses + '">' +
+              'Desfazer' +
+            '</button>'
+          : '';
+
         toastRegion.innerHTML =
-          '<div class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-lg">' +
-            accentIcon +
+          '<div class="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border px-4 py-3 shadow-lg ' + boxClasses + '">' +
+            iconHtml +
             '<div class="min-w-0 flex-1">' +
-              '<p class="text-sm font-semibold text-[#0F172A]">' + escapeHtml(title) + '</p>' +
-              '<p class="truncate text-xs text-[#64748B]">' + escapeHtml(product.name) + ' • Estoque atual: ' + product.quantity + ' un</p>' +
+              '<p class="text-sm font-semibold">' + escapeHtml(options.title) + '</p>' +
+              '<p class="truncate text-xs ' + subtitleClass + '">' + escapeHtml(options.subtitle) + '</p>' +
             '</div>' +
+            undoHtml +
           '</div>';
 
         toastTimer = window.setTimeout(function () {
           toastRegion.innerHTML = '';
-        }, 3000);
+          lastMovement = null;
+        }, TOAST_DURATION_MS);
       }
 
+      toastRegion.addEventListener('click', function (event) {
+        if (!event.target.closest('[data-undo-movement]') || !lastMovement) return;
+
+        var product = products.find(function (item) { return item.id === lastMovement.productId; });
+        if (!product) return;
+
+        product.quantity = lastMovement.previousQuantity;
+        lastMovement = null;
+        syncProductDom(product, null);
+        showToast({
+          variant: 'info',
+          title: 'Movimentação desfeita',
+          subtitle: product.name + ' • Estoque atual: ' + product.quantity + ' un',
+          allowUndo: false
+        });
+      });
+
+      // =====================================================
+      // 1, 2 & 3. MOVEMENT GUARDS (COOLDOWN, KEY REPEAT, DBLCLICK)
+      // =====================================================
       function handleMovementClick(event) {
         var button = event.target.closest('button[data-action]');
         if (!button || button.disabled) return;
 
         var action = button.getAttribute('data-action');
         var productId = Number(button.getAttribute('data-product-id'));
+
+        // Cooldown guard against accidental double-clicks/double-taps (< 250ms)
+        var now = Date.now();
+        if (lastActionTimestamp[productId] && (now - lastActionTimestamp[productId]) < CLICK_COOLDOWN_MS) {
+          return;
+        }
+        lastActionTimestamp[productId] = now;
+
         var product = products.find(function (item) { return item.id === productId; });
         if (!product) return;
+
+        var previousQuantity = product.quantity;
 
         if (action === 'increment') {
           product.quantity += 1;
@@ -470,13 +584,103 @@
           product.quantity -= 1;
         }
 
+        lastMovement = {
+          productId: product.id,
+          previousQuantity: previousQuantity,
+          action: action
+        };
+
         syncProductDom(product, button);
-        showToast(action, product);
+
+        var justHitZero = action === 'decrement' && previousQuantity === 1 && product.quantity === 0;
+        if (justHitZero) {
+          showToast({
+            variant: 'danger',
+            title: 'Saída registrada (-1) — Produto zerado!',
+            subtitle: product.name + ' • Estoque atual: 0 un',
+            allowUndo: true
+          });
+        } else {
+          showToast({
+            variant: action === 'increment' ? 'success' : 'info',
+            title: action === 'increment' ? 'Entrada registrada (+1)' : 'Saída registrada (-1)',
+            subtitle: product.name + ' • Estoque atual: ' + product.quantity + ' un',
+            allowUndo: true
+          });
+        }
       }
 
-      renderInitialList();
+      function handleMovementKeydown(event) {
+        if (event.repeat && event.target.closest('button[data-action]')) {
+          event.preventDefault();
+        }
+      }
+
+      function handleMovementDblclick(event) {
+        if (event.target.closest('button[data-action]')) {
+          event.preventDefault();
+        }
+      }
+
       desktopBody.addEventListener('click', handleMovementClick);
       mobileList.addEventListener('click', handleMovementClick);
+      desktopBody.addEventListener('keydown', handleMovementKeydown);
+      mobileList.addEventListener('keydown', handleMovementKeydown);
+      desktopBody.addEventListener('dblclick', handleMovementDblclick);
+      mobileList.addEventListener('dblclick', handleMovementDblclick);
+
+      // =====================================================
+      // 6. REAL-TIME SEARCH (DEBOUNCED INPUT + "/" AND ESCAPE)
+      // =====================================================
+      function syncClearButton() {
+        var hasText = searchInput.value.length > 0;
+        clearSearchButton.classList.toggle('hidden', !hasText);
+        clearSearchButton.classList.toggle('flex', hasText);
+      }
+
+      function applySearch(value) {
+        currentQuery = value;
+        syncClearButton();
+        renderList();
+      }
+
+      searchInput.addEventListener('input', function () {
+        syncClearButton();
+        if (searchTimer) window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(function () {
+          applySearch(searchInput.value);
+        }, SEARCH_DEBOUNCE_MS);
+      });
+
+      clearSearchButton.addEventListener('click', function () {
+        if (searchTimer) window.clearTimeout(searchTimer);
+        searchInput.value = '';
+        applySearch('');
+        searchInput.focus();
+      });
+
+      searchInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && searchInput.value !== '') {
+          event.preventDefault();
+          if (searchTimer) window.clearTimeout(searchTimer);
+          searchInput.value = '';
+          applySearch('');
+        }
+      });
+
+      document.addEventListener('keydown', function (event) {
+        if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+        var active = document.activeElement;
+        var tag = active && active.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (active && active.isContentEditable)) {
+          return;
+        }
+        event.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+      });
+
+      renderList();
     })();
   </script>
 </body>
